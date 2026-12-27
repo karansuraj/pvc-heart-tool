@@ -6,7 +6,7 @@ import { RegionList } from "./components/RegionList";
 import { MappingPanel } from "./components/MappingPanel";
 import { ResizablePanel } from "./components/ResizablePanel";
 import { Tooltips } from "./components/Tooltips";
-import { STACKED, useMediaQuery } from "./components/useMediaQuery";
+import { SIDEWAYS, STACKED, useMediaQuery } from "./components/useMediaQuery";
 import { getOriginById } from "./data/pvcOrigins";
 import { getModelConfig, blankHotspots, activeModelId as defaultModelId } from "./data/modelConfigs";
 
@@ -15,7 +15,9 @@ function App() {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const detailOrigin = detailId ? getOriginById(detailId) : null;
-  const stacked = useMediaQuery(STACKED);
+  const sideways = useMediaQuery(SIDEWAYS);
+  // A very small phone on its side matches both; sideways wins.
+  const stacked = useMediaQuery(STACKED) && !sideways;
   const phone = useMediaQuery("(max-width: 600px)");
 
   // Mapping mode state — session only, export via "Copy as JSON" then paste into modelConfigs.ts
@@ -53,6 +55,7 @@ function App() {
     >
       <HeartViewer
         stacked={stacked}
+        sideways={sideways}
         selectedId={selectedId}
         onSelectRegion={(id) => { setSelectedId(id); setDetailId(id); }}
         onHoverRegion={setHoveredId}
@@ -246,7 +249,7 @@ function App() {
           justifyContent: "space-between",
           flexWrap: stacked ? "wrap" : "nowrap",
           rowGap: "6px",
-          padding: stacked ? "8px 12px" : "10px 20px",
+          padding: stacked ? "8px 12px" : sideways ? "6px 12px" : "10px 20px",
           background: "#fff",
           borderBottom: "1px solid #e0e0e0",
           flexShrink: 0,
@@ -256,14 +259,14 @@ function App() {
           <h1
             style={{
               margin: 0,
-              fontSize: phone ? "16px" : "18px",
+              fontSize: phone || sideways ? "16px" : "18px",
               fontWeight: 700,
               color: "#1a1a2e",
             }}
           >
             PVC Localization Tool
           </h1>
-          {!phone && (
+          {!phone && !sideways && (
             <p
               style={{
                 margin: 0,
@@ -326,6 +329,7 @@ function App() {
         minRightWidth={280}
         maxRightWidth={700}
         stacked={stacked}
+        sideways={sideways}
       />
       <Tooltips />
     </div>

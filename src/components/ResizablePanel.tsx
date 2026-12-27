@@ -8,6 +8,8 @@ interface ResizablePanelProps {
   maxRightWidth?: number;
   /** One above the other, for narrow screens: the left panel sizes itself, the right takes the rest. */
   stacked?: boolean;
+  /** Short screens: a fixed share for the right panel and no drag handle, which would cover what is beside it. */
+  sideways?: boolean;
 }
 
 const collapseBtn: React.CSSProperties = {
@@ -36,6 +38,7 @@ export function ResizablePanel({
   minRightWidth = 280,
   maxRightWidth = 600,
   stacked = false,
+  sideways = false,
 }: ResizablePanelProps) {
   const [rightWidth, setRightWidth] = useState(defaultRightWidth);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -114,7 +117,7 @@ export function ResizablePanel({
       </div>
 
       {/* Resize handle + collapse toggle */}
-      {!stacked && <div
+      {!stacked && !sideways && <div
         style={{
           width: "6px",
           cursor: rightCollapsed ? "pointer" : "col-resize",
@@ -173,7 +176,9 @@ export function ResizablePanel({
         style={{
           ...(stacked
             ? { flex: "1 1 0", minHeight: 0, borderTop: "1px solid #e0e0e0" }
-            : {
+            : sideways
+              ? { width: "32%", flexShrink: 0, borderLeft: "1px solid #e0e0e0" }
+              : {
                 width: rightCollapsed ? "0px" : `${rightWidth}px`,
                 flexShrink: 0,
                 transition: rightCollapsed ? "width 0.2s ease" : undefined,

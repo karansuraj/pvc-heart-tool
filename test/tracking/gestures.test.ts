@@ -578,3 +578,59 @@ test('a large false detection does not stop you getting started', () => {
   show(manipulator, [open({ x: 0.3 }), stray], 0, picture);
   assert.equal(moved(manipulator, [pinched({ x: 0.3 }), stray], 33, 400).grabbed, 1);
 });
+
+// A busy or hot computer reads the camera far less often than 30 times a second.
+// Opens then pinches, one reading every `every` ms, and says whether it took hold.
+function grabsAt(every) {
+  const manipulator = new Manipulator();
+  let t = 0;
+  for (; t <= 1200; t += every) manipulator.update([open()], t, picture);
+  let grabbed = 0;
+  for (const end = t + 1200; t <= end; t += every) grabbed = manipulator.update([pinched()], t, picture).grabbed;
+  return grabbed;
+}
+
+test('a hand can still grab when the camera is read only a few times a second', () => {
+  for (const every of [33, 101, 200, 333, 500]) assert.equal(grabsAt(every), 1, `every ${every} ms`);
+});
+
+test('at any reading rate, one open reading on its own is not enough', () => {
+  for (const every of [200, 400]) {
+    const clutch = new PinchClutch();
+    clutch.update(seen({ gap: 1 }), 0);
+    for (let t = every; t <= 2000; t += every) assert.equal(clutch.update(seen({ gap: 0.1 }), t), false);
+  }
+});
+
+test('at slow reading rates, a break in the open hand starts the wait again', () => {
+  for (const between of [seen({ gap: 0.4 }), null]) {
+    const clutch = new PinchClutch();
+    clutch.update(seen({ gap: 1 }), 0);
+    clutch.update(between, 200);
+    clutch.update(seen({ gap: 1 }), 400);
+    for (let t = 600; t <= 1200; t += 200) assert.equal(clutch.update(seen({ gap: 0.1 }), t), false);
+  }
+});
+
+// Readings every `every` ms: takes hold at x 0.3, moves the pinch `by` in one reading, then rests there.
+function stillHeldAfterMoving(every, by) {
+  const manipulator = new Manipulator();
+  let t = 0;
+  const read = (hands) => manipulator.update(hands, (t += every), picture);
+  while (t < 1200) read([open({ x: 0.3 })]);
+  while (t < 2400) read([pinched({ x: 0.3 })]);
+  let grabbed = 0;
+  while (t < 3600) grabbed = read([pinched({ x: 0.3 + by })]).grabbed;
+  return grabbed;
+}
+
+test('at slow reading rates, a quick drag is still the same hand', () => {
+  // The same speed covers more of the picture the longer it is between readings.
+  assert.equal(stillHeldAfterMoving(200, 0.25), 1);
+  assert.equal(stillHeldAfterMoving(400, 0.35), 1);
+});
+
+test('but not across any distance, and not at normal speed', () => {
+  assert.equal(stillHeldAfterMoving(400, 0.6), 0);
+  assert.equal(stillHeldAfterMoving(33, 0.25), 0);
+});

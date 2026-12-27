@@ -37,6 +37,9 @@ const EDGE = 0.005; // of the picture: a point this close to the border, or past
 // What counts as the same hand as before. On recordings a hand moved at most 0.11 picture
 // widths and changed apparent size at most 1.5 times from one frame to the next.
 const SAME_PLACE = 0.2;
+// With readings far apart, a moving hand covers more between two of them, up to a limit.
+const HAND_SPEED = 1.5; // picture widths a second
+const FARTHEST = 0.4;
 const SAME_SIZE = 1.8;
 // A hand much smaller than yours is farther off: someone behind you, or a false detection.
 const SMALL = 0.6;
@@ -122,6 +125,7 @@ export class PinchClutch {
   byKey = false;
   openAt = -Infinity;
   openSince = -Infinity; // start of the present spell of being held open
+  interrupted = true; // something other than an open hand was read since the last open one
   trustedAt = -Infinity; // when the hand last had hold, or showed itself for long enough
   pinchAt: number | null = null;
   openingAt: number | null = null; // set while the fingers have left the pinch but the grip has not yet let go
@@ -141,6 +145,7 @@ export class PinchClutch {
     }
     if (this.byKey && !keyHeld) return this.release();
     if (!hand) {
+      this.interrupted = true;
       if (timeMs - this.seenAt <= DROPOUT_MS) {
         if (this.engaged) return true;
       } else {
@@ -150,10 +155,12 @@ export class PinchClutch {
     }
     this.seenAt = timeMs;
     if (hand.open) {
-      if (timeMs - this.openAt > SHOW_GAP_MS) this.openSince = timeMs;
+      // Only other readings break the spell. A slow computer's readings are far apart by themselves.
+      if (this.interrupted && timeMs - this.openAt > SHOW_GAP_MS) this.openSince = timeMs;
       this.openAt = timeMs;
       if (timeMs - this.openSince >= SHOW_MS) this.trustedAt = timeMs;
     }
+    this.interrupted = !hand.open;
     if (this.engaged) {
       this.trustedAt = timeMs;
       if (hand.pinchRatio <= RELEASE && hand.reach >= CURLED) this.openingAt = null;
@@ -203,6 +210,7 @@ export class Manipulator {
   cue: Cue = 'none';
   private slots: Slot[] = [newSlot(), newSlot()];
   private owner = { size: 0, at: -Infinity }; // the hand last in use, remembered after it leaves
+  private readAt = -Infinity; // the camera reading before this one
   private drag: Drag | null = null; // one-handed grip
   private pair: Point[] | null = null; // where the two gripping hands were last frame
   private bothAt = -Infinity; // when two hands last had hold
@@ -366,12 +374,14 @@ export class Manipulator {
     // In the last frame, however long ago that was, or out of sight only briefly.
     const recent = (slot: Slot) =>
       slot.knuckle !== null || (slot.wrist !== null && timeMs - slot.clutch.seenAt <= DROPOUT_MS);
+    const near = Math.max(SAME_PLACE, Math.min(FARTHEST, (HAND_SPEED * (timeMs - this.readAt)) / 1000));
+    this.readAt = timeMs;
     const pairs: { i: number; j: number; gap: number }[] = [];
     this.slots.forEach((slot, i) => hands.forEach((hand, j) => {
       if (!recent(slot)) return;
       const gap = Math.hypot(hand.wrist.x - slot.wrist!.x, (hand.wrist.y - slot.wrist!.y) * aspect);
       const change = Math.max(hand.size / slot.size, slot.size / hand.size);
-      if (gap <= SAME_PLACE && change <= SAME_SIZE) pairs.push({ i, j, gap });
+      if (gap <= near && change <= SAME_SIZE) pairs.push({ i, j, gap });
     }));
     const used = new Set<number>();
     for (const { i, j } of pairs.sort((a, b) => a.gap - b.gap)) {

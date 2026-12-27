@@ -188,7 +188,8 @@ export class TrackingSession {
       // This runs inside the draw loop: an error left to escape would stop the heart being drawn.
       console.error(error);
       this.stop();
-      this.set({ status: `Tracking stopped: ${reason(error, 'something went wrong.')} Turn it on again.` });
+      const why = reason(error, 'something went wrong').replace(/\.$/, '');
+      this.set({ status: `Tracking stopped: ${why}. Turn it on again.` });
     }
     this.ease(dtSeconds, timeSeconds);
     const paused = !this.tracker || this.state.mode === 'hands';

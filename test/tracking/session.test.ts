@@ -230,7 +230,7 @@ test('a failure while reading the camera turns tracking off and says so, without
   assert.doesNotThrow(() => run(0.2));
   assert.equal(session.getState().running, false);
   assert.equal(camera.stopped, true);
-  assert.match(session.getState().status, /stopped.*camera disconnected/i);
+  assert.match(session.getState().status, /stopped: the camera disconnected\. Turn it on again/i);
 });
 
 test('a download that fails without a message still says what went wrong', async () => {

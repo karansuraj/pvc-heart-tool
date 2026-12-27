@@ -22,10 +22,11 @@ npm install
 npm run dev       # Vite dev server, http://localhost:5173
 npm run build     # tsc -b && vite build -> dist/   (same command Vercel runs)
 npm run lint      # eslint .
+npm test          # unit tests (node --test, Node 22.18+)
 npm run preview   # serve dist/
 ```
 
-There is **no test suite**. Verification = `npm run build` passing (strict TypeScript) plus checking the change in the running app.
+Only the camera tracking and tooltip placement have tests (`test/`). For everything else, verification = `npm run build` passing (strict TypeScript) plus checking the change in the running app.
 
 **Lint baseline is not clean** (4 errors, 6 warnings as of 2026-12-01: `react-hooks/set-state-in-effect`, `react-refresh/only-export-components`, `exhaustive-deps`). Don't add new lint problems, and don't treat the existing ones as caused by your change. Fix them only if asked.
 
@@ -59,10 +60,38 @@ src/App.tsx                    Root state: selectedId, detailId, hoveredId, mapp
 ├── components/RegionList.tsx      Origin list: select / hover / open detail
 ├── components/ECGPanel.tsx        Schematic 12-lead ECG renderer + expandable modal
 ├── components/ClinicalInfoPanel.tsx  Description, ECG features, ablation, references
-└── components/ResizablePanel.tsx  Collapsible horizontal split panel
+├── components/ResizablePanel.tsx  Collapsible horizontal split panel
+└── components/Tooltips.tsx        One instant tooltip for every `data-tip` (position: placeTip.ts)
 ```
 
 R3F conventions: `useFrame` for animation, `useGLTF` for models, `forwardRef` + `useImperativeHandle` for imperative camera control. Components are functional with hooks.
+
+## Hand control and head tracking (optional, off by default)
+
+Turned on from the camera button in the viewer toolbar. Video is processed in the browser and never uploaded. MediaPipe (`@mediapipe/tasks-vision`, pinned) loads only when the camera is started, with WASM from jsDelivr and models from Google storage; each mode's model downloads the first time that mode is used.
+
+- **Hands are the default.** Pinch to turn, two pinches to zoom and roll, Space grips without a pinch, G switches modes. Head tracking is an extra the user can choose (the choice lasts until the page reloads), not a headline feature.
+- **Head mode:** the view turns by the angle the head moves from its rest position. Only this mode uses the screen calibration, so it is only offered there.
+- **While the camera is on** a card at the lower left of the viewer always shows the current direction ("Open your hand, then pinch to grab") and Turn camera off. The video (mirrored preview, dots on the tracked hands, green while gripping), gesture list and options can be hidden; don't put the gesture list back into the hidden state. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
+- Hands move the camera, not the heart: one hand orbits like a mouse drag (so it can never lean the heart in the screen plane), two hands roll the picture about the line of sight. Two hands moved together shift the picture (`shiftView`, a projection offset), so the heart still turns about its own centre. One grip can change between shifting and zooming/rolling: `shiftShare` in `gestures.ts` blends them from the last 200 ms of movement (tuned on synthetic hands only; no two-handed recording exists). Mouse right-drag pan is unchanged and does move the pivot.
+- Camera readings arrive 30 times a second and are eased in two stages (`glide`); a single `approach` makes on-screen speed visibly pulse.
+- Tracking runs on the main thread. A worker version was tried (December 2026) and not kept: drawing hitched less, but hand updates fell by about a third and lag grew.
+- `src/tracking/` holds the logic (`session.ts`, `gestures.ts`, `geometry.ts`, `view.ts`, `tracker.ts`, `settings.ts`); the UI is `TrackingPanel.tsx`, and `TrackingRig.tsx` applies it each frame.
+
+**When editing the viewer:**
+- Mouse controls drive a separate camera inside `CameraController`; `TrackingRig` copies it to the displayed camera. Move the view through `CameraController`'s handle, not `useThree().camera`.
+- Shadows are drawn once, by `StaticShadows.tsx`, not every frame (the model is ~700K triangles and redrawing them made tracking stall). If something that casts a shadow starts moving, make it redraw.
+- `useFrame` order: OrbitControls (-1), CameraController (-0.5), TrackingRig (-0.25), everything else (0).
+
+**Close to the camera:** distance itself is not the problem (in recordings, a close hand fully in view read steadier than one at arm's length); hands leaving the picture is. Clipped hands are followed more gently and, after 0.5 s, the direction line asks the user to move back.
+
+**Known limitation (labelled Beta in the UI):** with another person in view their hands can be tracked as yours, since the tracker takes any two hands (`numHands: 2`). Seen in real use; to be handled in a later version.
+
+**State:** checked with a simulated camera and hands. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).
+
+## Rotation
+
+Vertical rotation stops at straight above and straight below (OrbitControls' poles). This is deliberate: every side is already reachable, and going over the top would only show the heart upside down, which confuses orientation for learners. Don't remove the stop. Hands stop 15° short of it, because looking straight along the axis turns a sideways drag into spinning.
 
 ## Data layer (single source of truth for content: `src/data/`)
 
@@ -114,6 +143,7 @@ Add a row (key, full citation, DOI, "Used By" origins) to the right topic table,
 ## Code conventions
 
 - Functional React components, hooks, inline styles, TypeScript strict.
+- Buttons take `data-tip="…"`, not `title`: `Tooltips.tsx` shows it at once. Icon-only buttons also need `aria-label`.
 - All clinical content lives in `src/data/`, never hardcoded in components.
 - Prefer small, focused changes; match the surrounding style. Don't add dependencies without need (they must be in `package.json`; Vercel installs from it).
 - Never commit secrets or `.env*` files. `.claude/settings.local.json` is local-only.
@@ -131,4 +161,4 @@ Add a row (key, full citation, DOI, "Used By" origins) to the right topic table,
 
 **Done:** 3D viewer (load, controls, visual settings); 23 origins with citations; literature-derived ECG profiles for all 23; mapping mode; per-model config system; collapsible/resizable panels; fly-to-hotspot; hover highlight + auto-scroll; ECG modal; Vercel deployment; `REFERENCES.md`.
 
-**Remaining:** EP physician validation of all 23 entries (all `draft`); real ECG images; hotspot position refinement; landing/intro page; mobile-responsive layout; cross-sectional heart model; clean up the lint baseline; the production JS bundle is ~1.4 MB (Vite warns above 500 kB; consider code-splitting).
+**Remaining:** hand control: try live on real hardware, add first-run guidance, test across people and cameras; the viewer redraws continuously even when nothing moves (hot laptops); EP physician validation of all 23 entries (all `draft`); real ECG images; hotspot position refinement; landing/intro page; mobile-responsive layout; cross-sectional heart model; clean up the lint baseline; the production JS bundle is ~1.4 MB (Vite warns above 500 kB; consider code-splitting).

@@ -11,6 +11,9 @@ interface ViewerControlsProps {
   focusOnSelect: boolean;
   onToggleFocusOnSelect: () => void;
   onSaveDefaultView: () => void;
+  onToggleTracking: () => void;
+  cameraOn: boolean;
+  cameraShown: boolean;
 }
 
 const btnStyle: React.CSSProperties = {
@@ -41,11 +44,14 @@ function ToolbarButton({
   onClick,
   children,
   active,
+  dot,
 }: {
   title: string;
   onClick: () => void;
   children: React.ReactNode;
   active?: boolean;
+  /** A green dot on the icon: something this button controls is running. */
+  dot?: boolean;
 }) {
   const handleMouseEnter = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     Object.assign(e.currentTarget.style, btnHoverStyle);
@@ -61,16 +67,31 @@ function ToolbarButton({
 
   return (
     <button
-      title={title}
+      data-tip={title}
+      aria-label={title}
       onClick={onClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       style={{
         ...btnStyle,
+        position: "relative",
         ...(active ? { background: "rgba(255,255,255,0.25)", borderColor: "rgba(255,255,255,0.3)" } : {}),
       }}
     >
       {children}
+      {dot && (
+        <span
+          style={{
+            position: "absolute",
+            top: "3px",
+            right: "3px",
+            width: "8px",
+            height: "8px",
+            borderRadius: "50%",
+            background: "#4ade80",
+          }}
+        />
+      )}
     </button>
   );
 }
@@ -86,6 +107,9 @@ export function ViewerControls({
   focusOnSelect,
   onToggleFocusOnSelect,
   onSaveDefaultView,
+  onToggleTracking,
+  cameraOn,
+  cameraShown,
 }: ViewerControlsProps) {
   return (
     <div
@@ -125,8 +149,8 @@ export function ViewerControls({
       {/* Reset view */}
       <ToolbarButton title="Reset view" onClick={onResetView}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          <polyline points="9 22 9 12 15 12 15 22" />
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
         </svg>
       </ToolbarButton>
 
@@ -162,6 +186,25 @@ export function ViewerControls({
 
       {/* Divider */}
       <div style={{ width: "24px", height: "1px", background: "rgba(255,255,255,0.15)", margin: "2px auto" }} />
+
+      {/* Hand control, with head tracking as an extra */}
+      <ToolbarButton
+        title={
+          cameraOn
+            ? `Camera is on. ${cameraShown ? "Hide" : "Show"} the video`
+            : cameraShown
+              ? "Close camera setup"
+              : "Hand control, beta (uses your camera)"
+        }
+        onClick={onToggleTracking}
+        active={cameraOn || cameraShown}
+        dot={cameraOn}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </ToolbarButton>
 
       {/* Settings */}
       <ToolbarButton title="Display settings" onClick={onToggleSettings} active={settingsOpen}>

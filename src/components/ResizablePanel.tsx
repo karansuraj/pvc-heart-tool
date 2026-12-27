@@ -134,7 +134,8 @@ export function ResizablePanel({
           }}
           onMouseEnter={(e) => { e.currentTarget.style.background = "#4488ff"; e.currentTarget.style.color = "#fff"; }}
           onMouseLeave={(e) => { e.currentTarget.style.background = "#e0e0e0"; e.currentTarget.style.color = "#666"; }}
-          title={rightCollapsed ? "Expand panel" : "Collapse panel"}
+          data-tip={rightCollapsed ? "Expand panel" : "Collapse panel"}
+          aria-label={rightCollapsed ? "Expand panel" : "Collapse panel"}
         >
           {rightCollapsed ? "\u25C0" : "\u25B6"}
         </button>

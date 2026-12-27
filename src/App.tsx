@@ -5,6 +5,7 @@ import { ClinicalInfoPanel } from "./components/ClinicalInfoPanel";
 import { RegionList } from "./components/RegionList";
 import { MappingPanel } from "./components/MappingPanel";
 import { ResizablePanel } from "./components/ResizablePanel";
+import { Tooltips } from "./components/Tooltips";
 import { getOriginById } from "./data/pvcOrigins";
 import { getModelConfig, blankHotspots, activeModelId as defaultModelId } from "./data/modelConfigs";
 
@@ -77,6 +78,7 @@ function App() {
           {/* Back to list button */}
           <button
             onClick={() => setDetailId(null)}
+            data-tip="Back to the list of origins"
             style={{
               display: "flex",
               alignItems: "center",
@@ -174,6 +176,7 @@ function App() {
             </div>
             <button
               onClick={() => setMappingMode(true)}
+              data-tip="Place the hotspots on the heart yourself"
               style={{
                 background: "#4488ff",
                 color: "#fff",
@@ -272,9 +275,10 @@ function App() {
           </div>
           <a
             href="https://github.com/karansuraj/pvc-heart-tool"
+            data-tip="Source code on GitHub"
+            aria-label="Source code on GitHub"
             target="_blank"
             rel="noopener noreferrer"
-            title="View source on GitHub"
             style={{
               display: "flex",
               alignItems: "center",
@@ -305,6 +309,7 @@ function App() {
         minRightWidth={280}
         maxRightWidth={700}
       />
+      <Tooltips />
     </div>
   );
 }

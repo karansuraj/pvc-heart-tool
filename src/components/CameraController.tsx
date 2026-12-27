@@ -1,12 +1,14 @@
-import { useRef, useEffect, useImperativeHandle, forwardRef } from "react";
+import { useRef, useEffect, useImperativeHandle, forwardRef, useMemo } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
+import { orbit } from "../tracking/view.ts";
 
 const FALLBACK_CAM_OFFSET = new THREE.Vector3(0, 1, 4);
 const ZOOM_STEP = 0.8;
 const MIN_DISTANCE = 0;
 const MAX_DISTANCE = 12;
+const MIN_HAND_DISTANCE = 0.6; // hand zoom stops before it goes inside the model
 const STORAGE_KEY_VIEW = "pvc-default-camera-view";
 
 interface SavedView {
@@ -35,6 +37,12 @@ export interface CameraControllerHandle {
   flyTo: (point: [number, number, number]) => void;
   /** Save current camera position/target as the default view */
   saveAsDefault: () => void;
+  /** Orbit by hand: turns the facing side of the heart right (yaw) and down (pitch). */
+  orbitBy: (yaw: number, pitch: number) => void;
+  /** Zoom by a ratio: above 1 moves closer. */
+  zoomBy: (ratio: number) => void;
+  /** Where the mouse controls have the camera, before head tracking is applied */
+  pose: () => { camera: THREE.PerspectiveCamera; target: THREE.Vector3 } | null;
 }
 
 interface Props {
@@ -45,7 +53,10 @@ interface Props {
 export const CameraController = forwardRef<CameraControllerHandle, Props>(
   function CameraController({ autoRotate, orbitTarget = [0, 0, 0] }, ref) {
     const controlsRef = useRef<any>(null);
-    const { camera } = useThree();
+    const displayed = useThree((state) => state.camera);
+    // Mouse controls drive their own camera, and TrackingRig copies it to the one on
+    // screen. That keeps head tracking from feeding back into the controls.
+    const camera = useMemo(() => displayed.clone() as THREE.PerspectiveCamera, [displayed]);
     const orbitTargetVec = new THREE.Vector3(...orbitTarget);
 
     const zoomTarget = useRef<number | null>(null);
@@ -66,11 +77,32 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
     }, []);
 
     useImperativeHandle(ref, () => ({
+      orbitBy(yaw: number, pitch: number) {
+        const controls = controlsRef.current;
+        if (!controls) return;
+        flyTarget.current = null;
+        spinTarget.current = null;
+        orbit(camera.position, controls.target, yaw, pitch);
+        controls.update();
+      },
+      zoomBy(ratio: number) {
+        const controls = controlsRef.current;
+        if (!controls) return;
+        // A zoom takes over from a reset still in flight, or the two pull against each other for good.
+        flyTarget.current = null;
+        const from = zoomTarget.current ?? camera.position.distanceTo(controls.target);
+        zoomTarget.current = THREE.MathUtils.clamp(from / ratio, MIN_HAND_DISTANCE, MAX_DISTANCE);
+      },
+      pose() {
+        const controls = controlsRef.current;
+        return controls ? { camera, target: controls.target } : null;
+      },
       zoomIn() {
         const controls = controlsRef.current;
         if (!controls) return;
         const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
         const newDist = Math.max(MIN_DISTANCE, dir.length() - ZOOM_STEP);
+        flyTarget.current = null;
         zoomTarget.current = newDist;
       },
       zoomOut() {
@@ -78,9 +110,11 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         if (!controls) return;
         const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
         const newDist = Math.min(MAX_DISTANCE, dir.length() + ZOOM_STEP);
+        flyTarget.current = null;
         zoomTarget.current = newDist;
       },
       resetView() {
+        zoomTarget.current = null;
         const saved = loadDefaultView();
         if (saved) {
           flyTarget.current = {
@@ -118,6 +152,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
       },
     }));
 
+    // Runs after OrbitControls (-1) and before TrackingRig.
     useFrame((_, delta) => {
       const controls = controlsRef.current;
       if (!controls) return;
@@ -179,7 +214,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         camera.position.copy(controls.target).add(offset);
         controls.update();
       }
-    });
+    }, -0.5);
 
     useEffect(() => {
       if (controlsRef.current) {
@@ -198,6 +233,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
     return (
       <OrbitControls
         ref={controlsRef}
+        camera={camera}
         enablePan={true}
         enableZoom={true}
         enableRotate={true}

@@ -60,9 +60,12 @@ src/App.tsx                    Root state: selectedId, detailId, hoveredId, mapp
 ├── components/RegionList.tsx      Origin list: select / hover / open detail
 ├── components/ECGPanel.tsx        Schematic 12-lead ECG renderer + expandable modal
 ├── components/ClinicalInfoPanel.tsx  Description, ECG features, ablation, references
-├── components/ResizablePanel.tsx  Collapsible horizontal split panel
+├── components/ResizablePanel.tsx  Collapsible side-by-side split; one above the other when stacked
+├── components/useMediaQuery.ts    Media query hook and the STACKED breakpoint
 └── components/Tooltips.tsx        One instant tooltip for every `data-tip` (position: placeTip.ts)
 ```
+
+**Narrow screens** (`STACKED`: 600 px wide or less, or portrait up to 1024 px): the heart is on top, then the toolbar as a row, then the hand-control card, then the list or details. Nothing is laid over the heart except things the user opens (display settings, ECG modal) and head-tracking warnings. The heart gives up height to the card down to `28dvh`, after which the card scrolls. Both layouts keep the same element tree, so turning a tablet never remounts the canvas or the camera video. Wider screens, landscape phones included, use the side-by-side layout.
 
 R3F conventions: `useFrame` for animation, `useGLTF` for models, `forwardRef` + `useImperativeHandle` for imperative camera control. Components are functional with hooks.
 
@@ -72,7 +75,7 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 
 - **Hands are the default.** Pinch to turn, two pinches to zoom and roll, Space grips without a pinch, G switches modes. Head tracking is an extra the user can choose (the choice lasts until the page reloads), not a headline feature.
 - **Head mode:** the view turns by the angle the head moves from its rest position. Only this mode uses the screen calibration, so it is only offered there.
-- **While the camera is on** a card at the lower left of the viewer always shows the current direction ("Open your hand, then pinch to grab") and Turn camera off. The video (mirrored preview, dots on the tracked hands, green while gripping), gesture list and options can be hidden; don't put the gesture list back into the hidden state. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
+- **While the camera is on** a card at the lower left of the viewer (under the heart on narrow screens) always shows the current direction ("Open your hand, then pinch to grab") and Turn camera off. The video (mirrored preview, dots on the tracked hands, green while gripping), gesture list and options can be hidden; don't put the gesture list back into the hidden state. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
 - Hands move the camera, not the heart: one hand orbits like a mouse drag (so it can never lean the heart in the screen plane), two hands roll the picture about the line of sight. Two hands moved together shift the picture (`shiftView`, a projection offset), so the heart still turns about its own centre. One grip can change between shifting and zooming/rolling: `shiftShare` in `gestures.ts` blends them from the last 200 ms of movement (tuned on synthetic hands only; no two-handed recording exists). Mouse right-drag pan is unchanged and does move the pivot.
 - Camera readings arrive 30 times a second and are eased in two stages (`glide`); a single `approach` makes on-screen speed visibly pulse.
 - Tracking runs on the main thread. A worker version was tried (December 2026) and not kept: drawing hitched less, but hand updates fell by about a third and lag grew.
@@ -159,6 +162,6 @@ Add a row (key, full citation, DOI, "Used By" origins) to the right topic table,
 
 ## Status
 
-**Done:** 3D viewer (load, controls, visual settings); 23 origins with citations; literature-derived ECG profiles for all 23; mapping mode; per-model config system; collapsible/resizable panels; fly-to-hotspot; hover highlight + auto-scroll; ECG modal; Vercel deployment; `REFERENCES.md`.
+**Done:** 3D viewer (load, controls, visual settings); 23 origins with citations; literature-derived ECG profiles for all 23; mapping mode; per-model config system; collapsible/resizable panels; fly-to-hotspot; hover highlight + auto-scroll; ECG modal; Vercel deployment; `REFERENCES.md`; stacked layout for phones and upright tablets (checked in an emulated browser only).
 
-**Remaining:** hand control: try live on real hardware, add first-run guidance, test across people and cameras; the viewer redraws continuously even when nothing moves (hot laptops); EP physician validation of all 23 entries (all `draft`); real ECG images; hotspot position refinement; landing/intro page; mobile-responsive layout; cross-sectional heart model; clean up the lint baseline; the production JS bundle is ~1.4 MB (Vite warns above 500 kB; consider code-splitting).
+**Remaining:** hand control: try live on real hardware, add first-run guidance, test across people and cameras; the viewer redraws continuously even when nothing moves (hot laptops); EP physician validation of all 23 entries (all `draft`); real ECG images; hotspot position refinement; landing/intro page; phones: try on a real device, landscape layout, larger hotspot tap targets; cross-sectional heart model; clean up the lint baseline; the production JS bundle is ~1.4 MB (Vite warns above 500 kB; consider code-splitting).

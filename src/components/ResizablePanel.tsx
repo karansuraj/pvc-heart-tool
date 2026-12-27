@@ -6,6 +6,8 @@ interface ResizablePanelProps {
   defaultRightWidth?: number;
   minRightWidth?: number;
   maxRightWidth?: number;
+  /** One above the other, for narrow screens: the left panel sizes itself, the right takes the rest. */
+  stacked?: boolean;
 }
 
 const collapseBtn: React.CSSProperties = {
@@ -33,6 +35,7 @@ export function ResizablePanel({
   defaultRightWidth = 380,
   minRightWidth = 280,
   maxRightWidth = 600,
+  stacked = false,
 }: ResizablePanelProps) {
   const [rightWidth, setRightWidth] = useState(defaultRightWidth);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -89,7 +92,9 @@ export function ResizablePanel({
       ref={containerRef}
       style={{
         display: "flex",
+        flexDirection: stacked ? "column" : "row",
         flex: 1,
+        minHeight: 0,
         overflow: "hidden",
         position: "relative",
       }}
@@ -97,7 +102,9 @@ export function ResizablePanel({
       {/* Left panel */}
       <div
         style={{
-          flex: 1,
+          flex: stacked ? "none" : 1,
+          // Leaves the list room to scroll however much sits under the heart
+          maxHeight: stacked ? "80%" : undefined,
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
@@ -107,7 +114,7 @@ export function ResizablePanel({
       </div>
 
       {/* Resize handle + collapse toggle */}
-      <div
+      {!stacked && <div
         style={{
           width: "6px",
           cursor: rightCollapsed ? "pointer" : "col-resize",
@@ -159,17 +166,21 @@ export function ResizablePanel({
             ))}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Right panel */}
       <div
         style={{
-          width: rightCollapsed ? "0px" : `${rightWidth}px`,
-          flexShrink: 0,
+          ...(stacked
+            ? { flex: "1 1 0", minHeight: 0, borderTop: "1px solid #e0e0e0" }
+            : {
+                width: rightCollapsed ? "0px" : `${rightWidth}px`,
+                flexShrink: 0,
+                transition: rightCollapsed ? "width 0.2s ease" : undefined,
+              }),
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-          transition: rightCollapsed ? "width 0.2s ease" : undefined,
         }}
       >
         {rightPanel}

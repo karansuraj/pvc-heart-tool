@@ -6,6 +6,7 @@ import { RegionList } from "./components/RegionList";
 import { MappingPanel } from "./components/MappingPanel";
 import { ResizablePanel } from "./components/ResizablePanel";
 import { Tooltips } from "./components/Tooltips";
+import { STACKED, useMediaQuery } from "./components/useMediaQuery";
 import { getOriginById } from "./data/pvcOrigins";
 import { getModelConfig, blankHotspots, activeModelId as defaultModelId } from "./data/modelConfigs";
 
@@ -14,6 +15,8 @@ function App() {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const detailOrigin = detailId ? getOriginById(detailId) : null;
+  const stacked = useMediaQuery(STACKED);
+  const phone = useMediaQuery("(max-width: 600px)");
 
   // Mapping mode state — session only, export via "Copy as JSON" then paste into modelConfigs.ts
   const [mappingMode, setMappingMode] = useState(false);
@@ -41,8 +44,15 @@ function App() {
   }, []);
 
   const leftContent = (
-    <div style={{ width: "100%", height: "100%" }}>
+    <div
+      style={
+        stacked
+          ? { width: "100%", minHeight: 0, display: "flex", flexDirection: "column" }
+          : { width: "100%", height: "100%" }
+      }
+    >
       <HeartViewer
+        stacked={stacked}
         selectedId={selectedId}
         onSelectRegion={(id) => { setSelectedId(id); setDetailId(id); }}
         onHoverRegion={setHoveredId}
@@ -220,7 +230,8 @@ function App() {
       style={{
         display: "flex",
         flexDirection: "column",
-        height: "100vh",
+        // dvh, so a phone's browser bars don't cut off the bottom
+        height: "100dvh",
         width: "100vw",
         overflow: "hidden",
         fontFamily: "system-ui, -apple-system, sans-serif",
@@ -233,7 +244,9 @@ function App() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "10px 20px",
+          flexWrap: stacked ? "wrap" : "nowrap",
+          rowGap: "6px",
+          padding: stacked ? "8px 12px" : "10px 20px",
           background: "#fff",
           borderBottom: "1px solid #e0e0e0",
           flexShrink: 0,
@@ -243,26 +256,30 @@ function App() {
           <h1
             style={{
               margin: 0,
-              fontSize: "18px",
+              fontSize: phone ? "16px" : "18px",
               fontWeight: 700,
               color: "#1a1a2e",
             }}
           >
             PVC Localization Tool
           </h1>
-          <p
-            style={{
-              margin: 0,
-              fontSize: "12px",
-              color: "#888",
-            }}
-          >
-            Interactive cardiac anatomy to ECG correlation for electrophysiology education
-          </p>
+          {!phone && (
+            <p
+              style={{
+                margin: 0,
+                fontSize: "12px",
+                color: "#888",
+              }}
+            >
+              Interactive cardiac anatomy to ECG correlation for electrophysiology education
+            </p>
+          )}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        {/* Stacked: the wrapper dissolves, so the notice gets its own line under the title and link */}
+        <div style={stacked ? { display: "contents" } : { display: "flex", alignItems: "center", gap: "12px" }}>
           <div
             style={{
+              ...(stacked ? { order: 1, flexBasis: "100%", textAlign: "center" } : {}),
               fontSize: "10px",
               color: "#c00",
               background: "#fff5f5",
@@ -308,6 +325,7 @@ function App() {
         defaultRightWidth={380}
         minRightWidth={280}
         maxRightWidth={700}
+        stacked={stacked}
       />
       <Tooltips />
     </div>

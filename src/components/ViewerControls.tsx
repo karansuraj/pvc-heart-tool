@@ -14,6 +14,8 @@ interface ViewerControlsProps {
   onToggleTracking: () => void;
   cameraOn: boolean;
   cameraShown: boolean;
+  /** A row under the heart, instead of a column over its left side. */
+  horizontal?: boolean;
 }
 
 const btnStyle: React.CSSProperties = {
@@ -110,17 +112,27 @@ export function ViewerControls({
   onToggleTracking,
   cameraOn,
   cameraShown,
+  horizontal = false,
 }: ViewerControlsProps) {
+  // The row has no room to spare for dividers on a phone.
+  const divider = horizontal ? null : (
+    <div style={{ width: "24px", height: "1px", background: "rgba(255,255,255,0.15)", margin: "2px auto" }} />
+  );
+
   return (
     <div
       style={{
-        position: "absolute",
-        left: "12px",
-        top: "50%",
-        transform: "translateY(-50%)",
+        ...(horizontal
+          ? { flexShrink: 0, justifyContent: "center", padding: "6px 4px", gap: "4px" }
+          : {
+              position: "absolute",
+              left: "12px",
+              top: "50%",
+              transform: "translateY(-50%)",
+              flexDirection: "column",
+              gap: "6px",
+            }),
         display: "flex",
-        flexDirection: "column",
-        gap: "6px",
         zIndex: 10,
       }}
     >
@@ -143,8 +155,7 @@ export function ViewerControls({
         </svg>
       </ToolbarButton>
 
-      {/* Divider */}
-      <div style={{ width: "24px", height: "1px", background: "rgba(255,255,255,0.15)", margin: "2px auto" }} />
+      {divider}
 
       {/* Reset view */}
       <ToolbarButton title="Reset view" onClick={onResetView}>
@@ -184,8 +195,7 @@ export function ViewerControls({
         </svg>
       </ToolbarButton>
 
-      {/* Divider */}
-      <div style={{ width: "24px", height: "1px", background: "rgba(255,255,255,0.15)", margin: "2px auto" }} />
+      {divider}
 
       {/* Hand control, with head tracking as an extra */}
       <ToolbarButton

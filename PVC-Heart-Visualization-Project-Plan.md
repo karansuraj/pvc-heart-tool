@@ -333,7 +333,7 @@ These are deferred from the MVP and can be prioritized based on user feedback:
 - Side-by-side comparison of PVCs from different locations
 - Cross-sectional views / cutaway of the heart
 - Guided tour mode stepping through key locations
-- Mobile-responsive layout
+- Mobile-responsive layout (phones and upright tablets done, December 2026; landscape phones and a real-device check remain)
 - User accounts and progress tracking
 - Integration with external resources (UpToDate, ACC guidelines)
 

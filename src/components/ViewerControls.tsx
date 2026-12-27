@@ -194,7 +194,7 @@ export function ViewerControls({
             ? `Camera is on. ${cameraShown ? "Hide" : "Show"} the video`
             : cameraShown
               ? "Close camera setup"
-              : "Hand control (uses your camera)"
+              : "Hand control, beta (uses your camera)"
         }
         onClick={onToggleTracking}
         active={cameraOn || cameraShown}

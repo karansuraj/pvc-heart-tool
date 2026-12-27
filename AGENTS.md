@@ -72,7 +72,7 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 
 - **Hands are the default.** Pinch to turn, two pinches to zoom and roll, Space grips without a pinch, G switches modes. Head tracking is an extra the user can choose (the last choice is remembered), not a headline feature.
 - **Head mode:** the view turns by the angle the head moves from its rest position. Only this mode uses the screen calibration, so it is only offered there.
-- **While the camera is on** a card at the lower left of the viewer always shows the live state and the gesture list, plus Turn camera off; its video (mirrored preview, dots on the tracked hands, green while gripping) and options can be hidden. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
+- **While the camera is on** a card at the lower left of the viewer always shows the current direction ("Open your hand, then pinch to grab") and Turn camera off. The video (mirrored preview, dots on the tracked hands, green while gripping), gesture list and options can be hidden; don't put the gesture list back into the hidden state. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
 - Hands move the camera, not the heart: one hand orbits like a mouse drag (so it can never lean the heart in the screen plane), two hands roll the picture about the line of sight. Two hands moved together shift the picture (`shiftView`, a projection offset), so the heart still turns about its own centre; that grip then only shifts until released. Mouse right-drag pan is unchanged and does move the pivot.
 - Camera readings arrive 30 times a second and are eased in two stages (`glide`); a single `approach` makes on-screen speed visibly pulse.
 - Tracking runs on the main thread. A worker version was tried (December 2026) and not kept: drawing hitched less, but hand updates fell by about a third and lag grew.
@@ -82,6 +82,8 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 - Mouse controls drive a separate camera inside `CameraController`; `TrackingRig` copies it to the displayed camera. Move the view through `CameraController`'s handle, not `useThree().camera`.
 - Shadows are drawn once, by `StaticShadows.tsx`, not every frame (the model is ~700K triangles and redrawing them made tracking stall). If something that casts a shadow starts moving, make it redraw.
 - `useFrame` order: OrbitControls (-1), CameraController (-0.5), TrackingRig (-0.25), everything else (0).
+
+**Known limitation (labelled Beta in the UI):** with another person in view their hands can be tracked as yours, since the tracker takes any two hands (`numHands: 2`). Seen in real use; to be handled in a later version.
 
 **State:** checked with a simulated camera and hands. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).
 

@@ -5,7 +5,7 @@ import type { Settings } from "../tracking/settings.ts";
 interface Props {
   session: TrackingSession;
   state: SessionState;
-  /** Showing the video and its options. While the camera is on, the status and instructions stay up regardless. */
+  /** Showing the video, gesture list and options. While the camera is on, the current direction stays up regardless. */
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -113,30 +113,29 @@ const GESTURES = [
   ["Shift", "two pinches, move together"],
 ];
 
-/** What the tracker sees right now, and what to do with it. */
-function Guide({ state }: { state: SessionState }) {
-  const hands = state.mode === "hands";
+/** What to do next, following what the tracker sees you doing. */
+function Direction({ state }: { state: SessionState }) {
   return (
-    <>
-      <div role="status" style={{ display: "flex", alignItems: "center", gap: "6px", margin: "8px 0 6px" }}>
-        <Dot held={state.held} />
-        <span style={{ fontWeight: 600 }}>
-          {hands ? state.grab || "Hand control on" : state.status || "Head tracking on"}
-        </span>
-      </div>
-      {hands ? (
-        <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 10px", margin: "0 0 8px" }}>
-          {GESTURES.map(([action, gesture]) => (
-            <Fragment key={action}>
-              <dt style={{ color: "#fff" }}>{action}</dt>
-              <dd style={{ margin: 0, color: "#aaa" }}>{gesture}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      ) : (
-        <p style={note}>Move your head to look around the heart.</p>
-      )}
-    </>
+    <div role="status" style={{ display: "flex", alignItems: "center", gap: "6px", margin: "8px 0", minHeight: "32px" }}>
+      <Dot held={state.held} />
+      <span style={{ fontWeight: 600 }}>
+        {state.mode === "hands" ? state.grab || "Hand control on" : state.status || "Head tracking on"}
+      </span>
+    </div>
+  );
+}
+
+/** Every gesture at a glance, for someone still learning them. */
+function GestureList() {
+  return (
+    <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 10px", margin: "0 0 8px" }}>
+      {GESTURES.map(([action, gesture]) => (
+        <Fragment key={action}>
+          <dt style={{ color: "#fff" }}>{action}</dt>
+          <dd style={{ margin: 0, color: "#aaa" }}>{gesture}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 
@@ -274,7 +273,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
           position: "absolute",
           left: "60px",
           bottom: "48px",
-          width: "250px",
+          width: "265px",
           maxHeight: "calc(100% - 72px)",
           overflowY: "auto",
           display: visible ? "block" : "none",
@@ -288,13 +287,29 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
         }}
       >
         <div style={{ ...row, marginTop: 0 }}>
-          <span style={{ fontWeight: 600, fontSize: "13px" }}>{running ? `${modeName} is on` : "Hand control"}</span>
+          <span style={{ fontWeight: 600, fontSize: "13px", whiteSpace: "nowrap" }}>
+            {running ? `${modeName} on` : "Hand control"}
+            <span
+              data-tip="Still being tested. Works best with only you in view."
+              style={{
+                marginLeft: "6px",
+                padding: "1px 5px",
+                borderRadius: "4px",
+                border: "1px solid #ffd98a",
+                color: "#ffd98a",
+                fontSize: "10px",
+                fontWeight: 600,
+              }}
+            >
+              Beta
+            </span>
+          </span>
           {!running ? (
             <button style={small} onClick={turnOff} data-tip="Close without starting the camera">
               Close
             </button>
           ) : videoHidden ? (
-            <button style={small} onClick={onOpen} data-tip="Show the video and options">
+            <button style={small} onClick={onOpen} data-tip="Show the video, gestures and options">
               Show video ▴
             </button>
           ) : (
@@ -309,6 +324,9 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
             <p style={note}>
               Turn and zoom the heart with your hands. Uses your camera; video stays in your browser and is never
               uploaded. The first start downloads the tracking model.
+            </p>
+            <p style={{ ...note, color: "#ffd98a" }}>
+              Beta: keep other people out of view, or their hands may be picked up as yours.
             </p>
             <div style={row}>
               <button style={button} disabled={starting} onClick={() => start()} data-tip="Your browser will ask first">
@@ -335,7 +353,8 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
           {running && !videoHidden && <HandDots session={session} />}
         </div>
 
-        {running && <Guide state={state} />}
+        {running && <Direction state={state} />}
+        {running && !videoHidden && mode === "hands" && <GestureList />}
         {!running && state.status && <p style={{ ...note, color: "#ffd98a" }}>{state.status}</p>}
 
         {running && (

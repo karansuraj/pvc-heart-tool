@@ -89,6 +89,10 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 
 **State:** checked with a simulated camera and hands. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).
 
+## Rotation
+
+Vertical rotation stops at straight above and straight below (OrbitControls' poles). This is deliberate: every side is already reachable, and going over the top would only show the heart upside down, which confuses orientation for learners. Don't remove the stop.
+
 ## Data layer (single source of truth for content: `src/data/`)
 
 | File | Purpose |

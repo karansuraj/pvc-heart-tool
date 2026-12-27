@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { Mode, SessionState, TrackingSession } from "../tracking/session.ts";
 import type { Settings } from "../tracking/settings.ts";
 
 interface Props {
   session: TrackingSession;
   state: SessionState;
-  /** Showing the camera window. While the camera is on, a small "Camera on" tag stays up regardless. */
+  /** Showing the video and its options. While the camera is on, the status and instructions stay up regardless. */
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -106,6 +106,40 @@ function Dot({ held }: { held: boolean }) {
   );
 }
 
+const GESTURES = [
+  ["Turn", "pinch and drag"],
+  ["Zoom", "two pinches, pull apart"],
+  ["Roll", "two pinches, steer"],
+  ["Shift", "two pinches, move together"],
+];
+
+/** What the tracker sees right now, and what to do with it. */
+function Guide({ state }: { state: SessionState }) {
+  const hands = state.mode === "hands";
+  return (
+    <>
+      <div role="status" style={{ display: "flex", alignItems: "center", gap: "6px", margin: "8px 0 6px" }}>
+        <Dot held={state.held} />
+        <span style={{ fontWeight: 600 }}>
+          {hands ? state.grab || "Hand control on" : state.status || "Head tracking on"}
+        </span>
+      </div>
+      {hands ? (
+        <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 10px", margin: "0 0 8px" }}>
+          {GESTURES.map(([action, gesture]) => (
+            <Fragment key={action}>
+              <dt style={{ color: "#fff" }}>{action}</dt>
+              <dd style={{ margin: 0, color: "#aaa" }}>{gesture}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : (
+        <p style={note}>Move your head to look around the heart.</p>
+      )}
+    </>
+  );
+}
+
 /** Draws the hands the tracker sees over the camera preview, green while they have hold. */
 function HandDots({ session }: { session: TrackingSession }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -150,7 +184,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const { running, starting, mode, settings, screenName } = state;
   const [options, setOptions] = useState(false);
-  const tag = running && !open;
+  const videoHidden = running && !open;
   const modeName = mode === "head" ? "Head tracking" : "Hand control";
   const visible = open || running || starting || state.status !== "";
 
@@ -240,49 +274,35 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
           position: "absolute",
           left: "60px",
           bottom: "48px",
-          width: tag ? "auto" : "250px",
+          width: "250px",
           maxHeight: "calc(100% - 72px)",
           overflowY: "auto",
-          display: !visible ? "none" : tag ? "flex" : "block",
-          alignItems: "center",
-          gap: "8px",
+          display: visible ? "block" : "none",
           background: "rgba(20, 20, 35, 0.95)",
           border: `1px solid ${state.held ? "#4ade80" : "rgba(255,255,255,0.12)"}`,
-          borderRadius: tag ? "999px" : "10px",
-          padding: tag ? "6px 6px 6px 12px" : "10px",
+          borderRadius: "10px",
+          padding: "10px",
           zIndex: 60,
           color: "#fff",
           fontSize: "12px",
-          whiteSpace: tag ? "nowrap" : "normal",
         }}
       >
-        {tag && (
-          <>
-            <Dot held={state.held} />
-            <span role="status">Camera on · {state.held ? "gripping" : modeName.toLowerCase()}</span>
-            <button style={small} onClick={onOpen} data-tip="Show the camera window">
-              Show
+        <div style={{ ...row, marginTop: 0 }}>
+          <span style={{ fontWeight: 600, fontSize: "13px" }}>{running ? `${modeName} is on` : "Hand control"}</span>
+          {!running ? (
+            <button style={small} onClick={turnOff} data-tip="Close without starting the camera">
+              Close
             </button>
-            <button style={small} onClick={turnOff} data-tip="Stop tracking and turn the camera off">
-              Turn off
+          ) : videoHidden ? (
+            <button style={small} onClick={onOpen} data-tip="Show the video and options">
+              Show video ▴
             </button>
-          </>
-        )}
-
-        {!tag && (
-          <div style={{ ...row, marginTop: 0 }}>
-            <span style={{ fontWeight: 600, fontSize: "13px" }}>{running ? `${modeName} is on` : "Hand control"}</span>
-            {running ? (
-              <button style={small} onClick={onClose} data-tip="Hide this window. The camera stays on.">
-                Hide ▾
-              </button>
-            ) : (
-              <button style={small} onClick={turnOff} data-tip="Close without starting the camera">
-                Close
-              </button>
-            )}
-          </div>
-        )}
+          ) : (
+            <button style={small} onClick={onClose} data-tip="Hide the video. The camera stays on.">
+              Hide video ▾
+            </button>
+          )}
+        </div>
 
         {!running && (
           <>
@@ -300,7 +320,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
 
         <div
           style={
-            tag
+            videoHidden
               ? unseen
               : {
                   display: running || starting ? "block" : "none",
@@ -312,34 +332,31 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
           }
         >
           <video ref={videoRef} autoPlay muted playsInline style={{ display: "block", width: "100%" }} />
-          {running && !tag && <HandDots session={session} />}
+          {running && !videoHidden && <HandDots session={session} />}
         </div>
 
-        {running && !tag && (
-          <div role="status" style={{ display: "flex", alignItems: "center", gap: "6px", margin: "8px 0 4px" }}>
-            <Dot held={state.held} />
-            <span>{mode === "hands" ? state.grab || "Hand control on" : state.status || "Head tracking on"}</span>
-          </div>
-        )}
+        {running && <Guide state={state} />}
         {!running && state.status && <p style={{ ...note, color: "#ffd98a" }}>{state.status}</p>}
 
-        {running && !tag && (
+        {running && (
           <div style={row}>
-            <button
-              style={button}
-              onClick={() => setOptions(!options)}
-              aria-expanded={options}
-              data-tip="How to use it, head tracking, cameras"
-            >
-              {options ? "Less ▴" : "Help & options ▾"}
-            </button>
+            {!videoHidden && (
+              <button
+                style={button}
+                onClick={() => setOptions(!options)}
+                aria-expanded={options}
+                data-tip="More tips, head tracking, cameras"
+              >
+                {options ? "Less ▴" : "Help & options ▾"}
+              </button>
+            )}
             <button style={button} onClick={turnOff} data-tip="Stop tracking and turn the camera off">
               Turn camera off
             </button>
           </div>
         )}
 
-        {running && !tag && options && (
+        {running && !videoHidden && options && (
           <>
             <div style={row}>
               <button
@@ -359,14 +376,13 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
             </div>
             {mode === "hands" ? (
               <p style={note}>
-                Show an open hand, then pinch and hold to turn the heart. With both hands, pull apart to zoom, steer
-                like a wheel to roll, or move them together to shift the heart (let go to zoom or roll again). Let go
-                with one to carry on turning. Holding <b>Space</b> grips without a pinch. One hand only turns and tips
-                the heart; it takes two to roll it. Reset view levels and re-centres it.
+                Start from an open hand, then pinch and hold. With two hands, let go with one to carry on turning.
+                After shifting, let go before you zoom or roll. Holding <b>Space</b> grips without a pinch. One hand
+                never rolls the heart. Reset view levels and re-centres it.
               </p>
             ) : (
               <>
-                <p style={note}>Sit how you will watch, then recentre. Move your head to look around the heart.</p>
+                <p style={note}>Sit how you will watch, then recentre.</p>
                 <div style={row}>
                   <button style={button} onClick={() => session.recenter()} data-tip="Make where you sit now the middle">
                     Recentre view
@@ -387,7 +403,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
         )}
 
         {/* Only head tracking depends on where the camera and your eyes are. */}
-        {running && !tag && options && mode === "head" && (
+        {running && !videoHidden && options && mode === "head" && (
           <details style={{ marginTop: "10px" }}>
             <summary style={{ cursor: "pointer", color: "#8fb4ff" }}>Calibrate for this screen</summary>
             <p style={note}>Needed if the camera is off to the side or on another screen. Screen: {screenName}.</p>

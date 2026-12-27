@@ -191,7 +191,7 @@ export function ViewerControls({
       <ToolbarButton
         title={
           cameraOn
-            ? `Camera is on. ${cameraShown ? "Hide" : "Show"} the camera window`
+            ? `Camera is on. ${cameraShown ? "Hide" : "Show"} the video`
             : cameraShown
               ? "Close camera setup"
               : "Hand control (uses your camera)"

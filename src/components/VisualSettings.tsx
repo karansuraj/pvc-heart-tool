@@ -104,7 +104,8 @@ export function VisualSettingsPanel({
         color: "#fff",
         fontSize: "12px",
         ...(sideways
-          ? { left: "4px", top: "4px", width: "calc(100% - 8px)", maxHeight: "calc(100% - 8px)", boxSizing: "border-box" }
+          ? // Narrow, so most of the heart stays visible while the sliders change it
+            { left: "4px", top: "4px", width: "min(190px, calc(100% - 8px))", maxHeight: "calc(100% - 8px)", boxSizing: "border-box" }
           : {}),
       }}
     >

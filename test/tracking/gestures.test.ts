@@ -5,8 +5,9 @@ import { PinchClutch, Manipulator, ViewHold, measureHand } from '../../src/track
 const picture = { width: 1000, height: 1000 };
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${expected}, got ${actual}`);
 
-// A synthetic 21-point hand. `gap` is the thumb-to-index distance relative to palm size.
-function hand({ x = 0.5, y = 0.5, gap = 1, fingers = 'extended', angle = -Math.PI / 2, palm = 0.1 } = {}) {
+// A synthetic 21-point hand. `gap` is the thumb-to-index distance relative to palm size,
+// `reach` how far the index tip is from the wrist on the same scale: 1.8 pointing, under 1 in a fist.
+function hand({ x = 0.5, y = 0.5, gap = 1, reach = 1.8, fingers = 'extended', angle = -Math.PI / 2, palm = 0.1 } = {}) {
   const at = (distance, turn = 0) => ({
     x: x + Math.cos(angle + turn) * distance,
     y: y + Math.sin(angle + turn) * distance,
@@ -15,7 +16,7 @@ function hand({ x = 0.5, y = 0.5, gap = 1, fingers = 'extended', angle = -Math.P
   const points = Array.from({ length: 21 }, () => at(palm));
   points[0] = { x, y, z: 0 };
   points[9] = at(palm);
-  const index = at(palm * 1.8);
+  const index = at(palm * reach);
   points[8] = index;
   points[4] = { x: index.x + gap * palm, y: index.y, z: 0 };
   for (const [tip, middle] of [[12, 10], [16, 14], [20, 18]]) {
@@ -26,11 +27,24 @@ function hand({ x = 0.5, y = 0.5, gap = 1, fingers = 'extended', angle = -Math.P
 }
 const open = (where) => hand({ ...where, gap: 1 });
 const pinched = (where) => hand({ ...where, gap: 0.1 });
+const fist = (where) => hand({ ...where, gap: 0.1, reach: 0.85, fingers: 'curled' });
 const seen = (options) => measureHand(hand(options), picture);
+
+// Camera frames 33 ms apart, from one time up to another.
+function frames(target, hands, from, to, ...rest) {
+  let result;
+  for (let t = from; t <= to; t += 33) result = target.update(hands, t, ...rest);
+  return result;
+}
+// Holding an open hand up, long enough to be taken as meant, ending at time `until`.
+const show = (target, hands, until, ...rest) => {
+  frames(target, hands, until - 330, until - 33, ...rest);
+  return target.update(hands, until, ...rest);
+};
 
 test('a pinch engages only after an open hand and a short hold', () => {
   const clutch = new PinchClutch();
-  assert.equal(clutch.update(seen({ gap: 1 }), 0), false);
+  show(clutch, seen({ gap: 1 }), 0);
   assert.equal(clutch.update(seen({ gap: 0.1 }), 100), false);
   assert.equal(clutch.update(seen({ gap: 0.1 }), 200), false);
   assert.equal(clutch.update(seen({ gap: 0.1 }), 260), true);
@@ -45,7 +59,7 @@ test('a curled hand resting against the chin never engages', () => {
 
 function engaged() {
   const clutch = new PinchClutch();
-  clutch.update(seen({ gap: 1 }), 0);
+  show(clutch, seen({ gap: 1 }), 0);
   clutch.update(seen({ gap: 0.1 }), 100);
   clutch.update(seen({ gap: 0.1 }), 300);
   return clutch;
@@ -75,7 +89,7 @@ test('a brief tracking dropout keeps the grip, a long one releases it', () => {
 // Opens then pinches the given hands, and returns the manipulator once it has hold.
 function grab(...places) {
   const manipulator = new Manipulator();
-  manipulator.update(places.map(open), 0, picture);
+  show(manipulator, places.map(open), 0, picture);
   manipulator.update(places.map(pinched), 100, picture);
   manipulator.update(places.map(pinched), 300, picture);
   return manipulator;
@@ -402,4 +416,221 @@ test('a resting hand at the edge does not count while another has hold', () => {
   const manipulator = grab({ x: 0.5 });
   manipulator.update([pinched({ x: 0.5 }), open({ x: 0.995, y: 0.9 })], 333, picture);
   assert.equal(manipulator.clipped, false);
+});
+
+test('a fist is not a pinch, though its thumb and index finger touch', () => {
+  const clutch = new PinchClutch();
+  show(clutch, seen({ gap: 1 }), 0);
+  const curled = measureHand(fist(), picture);
+  assert.ok(curled.pinchRatio < 0.3, 'the fist would pass for a pinch on the gap alone');
+  for (let t = 33; t <= 1000; t += 33) assert.equal(clutch.update(curled, t), false);
+});
+
+test('curling the hand up lets go', () => {
+  const clutch = engaged();
+  const curled = measureHand(fist(), picture);
+  assert.equal(clutch.update(curled, 333), true);
+  assert.equal(frames(clutch, curled, 366, 520), false);
+});
+
+test('one frame of an open hand is not enough for a hand just come into view', () => {
+  const clutch = new PinchClutch();
+  clutch.update(seen({ gap: 1 }), 0);
+  for (let t = 33; t <= 1000; t += 33) assert.equal(clutch.update(seen({ gap: 0.1 }), t), false);
+});
+
+test('one bad reading while the open hand is held up does not start the wait again', () => {
+  const clutch = new PinchClutch();
+  frames(clutch, seen({ gap: 1 }), 0, 165);
+  clutch.update(seen({ gap: 0.4 }), 198);
+  frames(clutch, seen({ gap: 1 }), 231, 330);
+  assert.equal(frames(clutch, seen({ gap: 0.1 }), 363, 560), true);
+});
+
+test('a hand that has been in use re-grips after only a moment open', () => {
+  const clutch = engaged();
+  frames(clutch, seen({ gap: 1 }), 333, 500);
+  assert.equal(clutch.engaged, false);
+  frames(clutch, seen({ gap: 0.45 }), 533, 2000);
+  clutch.update(seen({ gap: 1 }), 2033);
+  assert.equal(frames(clutch, seen({ gap: 0.1 }), 2066, 2300), true);
+});
+
+test('a hand left idle has to show itself open again', () => {
+  const clutch = engaged();
+  frames(clutch, seen({ gap: 1 }), 333, 500);
+  frames(clutch, seen({ gap: 0.45 }), 533, 7000);
+  clutch.update(seen({ gap: 1 }), 7033);
+  assert.equal(frames(clutch, seen({ gap: 0.1 }), 7066, 7500), false);
+});
+
+test('a hand that went out of sight has to show itself open again', () => {
+  const clutch = engaged();
+  frames(clutch, seen({ gap: 1 }), 333, 500);
+  frames(clutch, null, 533, 1200);
+  clutch.update(seen({ gap: 1 }), 1233);
+  assert.equal(frames(clutch, seen({ gap: 0.1 }), 1266, 1600), false);
+});
+
+const travel = (move) => Math.abs(move.yaw) + Math.abs(move.pitch) + Math.abs(move.roll) + Math.abs(move.zoom - 1);
+
+// Feeds frames 33 ms apart and adds up everything that moved.
+function moved(manipulator, hands, from, to) {
+  let total = 0;
+  let grabbed = 0;
+  for (let t = from, i = 0; t <= to; t += 33, i++) {
+    const move = manipulator.update(typeof hands === 'function' ? hands(i) : hands, t, picture);
+    total += travel(move);
+    grabbed = move.grabbed;
+  }
+  return { total, grabbed };
+}
+
+test('a hand that drops and relaxes stops turning the model', () => {
+  const manipulator = grab({ x: 0.5 });
+  const lowering = moved(manipulator, (i) => [fist({ x: 0.5, y: 0.5 + 0.02 * i })], 333, 800);
+  assert.deepEqual(lowering, { total: 0, grabbed: 0 });
+});
+
+test('the grip does not jump to something else when your hand leaves', () => {
+  const manipulator = grab({ x: 0.2 });
+  // Gone, and something pinch-shaped turns up across the picture.
+  const after = moved(manipulator, (i) => [pinched({ x: 0.8 - 0.01 * i })], 333, 1500);
+  assert.deepEqual(after, { total: 0, grabbed: 0 });
+});
+
+test('the grip does not jump to something far smaller in the same place', () => {
+  const manipulator = grab({ x: 0.5 });
+  const after = moved(manipulator, (i) => [pinched({ x: 0.5 - 0.01 * i, palm: 0.03 })], 333, 1500);
+  assert.deepEqual(after, { total: 0, grabbed: 0 });
+});
+
+// Someone behind you: their hands look much smaller than yours.
+const farOpen = open({ x: 0.85, palm: 0.05 });
+const farPinched = (i = 0) => pinched({ x: 0.85 - 0.005 * i, palm: 0.05 });
+
+test('a hand much farther away than yours cannot join your grip', () => {
+  const manipulator = grab({ x: 0.3 });
+  const mine = pinched({ x: 0.3 });
+  moved(manipulator, [mine, farOpen], 333, 900);
+  const joined = moved(manipulator, (i) => [mine, farPinched(i)], 933, 1500);
+  assert.deepEqual(joined, { total: 0, grabbed: 1 });
+});
+
+test('nor take over in the moments after yours is gone', () => {
+  const manipulator = grab({ x: 0.3 });
+  moved(manipulator, [open({ x: 0.3 })], 333, 600);
+  moved(manipulator, [], 633, 1500);
+  moved(manipulator, [farOpen], 1533, 2200);
+  assert.deepEqual(moved(manipulator, (i) => [farPinched(i)], 2233, 3000), { total: 0, grabbed: 0 });
+});
+
+test('a smaller hand can take control once yours has been gone a while', () => {
+  const manipulator = grab({ x: 0.3 });
+  moved(manipulator, [], 333, 7000);
+  moved(manipulator, [farOpen], 7033, 7600);
+  assert.equal(moved(manipulator, [farPinched()], 7633, 8000).grabbed, 1);
+});
+
+test('a second reading of your own hand is not a second hand', () => {
+  const manipulator = grab({ x: 0.5 });
+  const mine = pinched({ x: 0.5 });
+  const ghostly = (make) => [mine, make({ x: 0.51, palm: 0.08 })];
+  moved(manipulator, ghostly(open), 333, 900);
+  assert.equal(moved(manipulator, ghostly(pinched), 933, 1500).grabbed, 1);
+});
+
+test('your other hand still joins when it is held up open first', () => {
+  const manipulator = grab({ x: 0.3 });
+  const mine = pinched({ x: 0.3 });
+  moved(manipulator, [mine, open({ x: 0.75 })], 333, 700);
+  assert.equal(moved(manipulator, [mine, pinched({ x: 0.75 })], 733, 1000).grabbed, 2);
+});
+
+test('the manipulator says what the hand needs to do next', () => {
+  const manipulator = new Manipulator();
+  const after = (hands, from, to) => {
+    moved(manipulator, hands, from, to);
+    return manipulator.cue;
+  };
+  assert.equal(after([], 0, 33), 'none');
+  assert.equal(after([fist()], 66, 600), 'show');
+  assert.equal(after([open()], 633, 1100), 'ready');
+  assert.equal(after([hand({ gap: 0.45 })], 1133, 2500), 'open');
+  assert.equal(after([fist()], 2533, 2800), 'fist');
+});
+
+// Seen in a recording: a stray reading left a second clutch behind, which later took over
+// the gripping hand as it moved past, and the grip was lost mid-pinch.
+test('a stray reading that has long gone cannot take your grip', () => {
+  const manipulator = grab({ x: 0.3, y: 0.7 });
+  const mine = (x) => pinched({ x, y: 0.7 });
+  manipulator.update([mine(0.3), pinched({ x: 0.6, y: 0.7 })], 333, picture);
+  // Well after the stray has gone, your hand travels to where it was.
+  for (let i = 1; i <= 70; i++) {
+    assert.equal(manipulator.update([mine(0.3 + 0.0075 * i)], 333 + 33 * i, picture).grabbed, 1, `frame ${i}`);
+  }
+});
+
+test('a large false detection does not stop you getting started', () => {
+  const manipulator = new Manipulator();
+  const stray = fist({ x: 0.8, palm: 0.25 });
+  show(manipulator, [open({ x: 0.3 }), stray], 0, picture);
+  assert.equal(moved(manipulator, [pinched({ x: 0.3 }), stray], 33, 400).grabbed, 1);
+});
+
+// A busy or hot computer reads the camera far less often than 30 times a second.
+// Opens then pinches, one reading every `every` ms, and says whether it took hold.
+function grabsAt(every) {
+  const manipulator = new Manipulator();
+  let t = 0;
+  for (; t <= 1200; t += every) manipulator.update([open()], t, picture);
+  let grabbed = 0;
+  for (const end = t + 1200; t <= end; t += every) grabbed = manipulator.update([pinched()], t, picture).grabbed;
+  return grabbed;
+}
+
+test('a hand can still grab when the camera is read only a few times a second', () => {
+  for (const every of [33, 101, 200, 333, 500]) assert.equal(grabsAt(every), 1, `every ${every} ms`);
+});
+
+test('at any reading rate, one open reading on its own is not enough', () => {
+  for (const every of [200, 400]) {
+    const clutch = new PinchClutch();
+    clutch.update(seen({ gap: 1 }), 0);
+    for (let t = every; t <= 2000; t += every) assert.equal(clutch.update(seen({ gap: 0.1 }), t), false);
+  }
+});
+
+test('at slow reading rates, a break in the open hand starts the wait again', () => {
+  for (const between of [seen({ gap: 0.4 }), null]) {
+    const clutch = new PinchClutch();
+    clutch.update(seen({ gap: 1 }), 0);
+    clutch.update(between, 200);
+    clutch.update(seen({ gap: 1 }), 400);
+    for (let t = 600; t <= 1200; t += 200) assert.equal(clutch.update(seen({ gap: 0.1 }), t), false);
+  }
+});
+
+// Readings every `every` ms: takes hold at x 0.3, moves the pinch `by` in one reading, then rests there.
+function stillHeldAfterMoving(every, by) {
+  const manipulator = new Manipulator();
+  let t = 0;
+  const read = (hands) => manipulator.update(hands, (t += every), picture);
+  while (t < 1200) read([open({ x: 0.3 })]);
+  while (t < 2400) read([pinched({ x: 0.3 })]);
+  let grabbed = 0;
+  while (t < 3600) grabbed = read([pinched({ x: 0.3 + by })]).grabbed;
+  return grabbed;
+}
+
+test('at slow reading rates, a quick drag is still the same hand', () => {
+  // The same speed covers more of the picture the longer it is between readings.
+  assert.equal(stillHeldAfterMoving(200, 0.25), 1);
+  assert.equal(stillHeldAfterMoving(400, 0.35), 1);
+});
+
+test('but not across any distance, and not at normal speed', () => {
+  assert.equal(stillHeldAfterMoving(400, 0.6), 0);
+  assert.equal(stillHeldAfterMoving(33, 0.25), 0);
 });

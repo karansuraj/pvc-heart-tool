@@ -5,7 +5,7 @@ import {
   approach, calibrate, coast, glide, headInCamera, cameraToScreen, nearFrameEdge, screenSizeCm,
   OneEuroFilter, type Vec3,
 } from './geometry.ts';
-import { Manipulator, ViewHold, type Move } from './gestures.ts';
+import { Manipulator, ViewHold, type Cue, type Move } from './gestures.ts';
 import {
   loadProfile, markMounted, resetScreen, saveProfile, type Settings, type SettingsStorage,
 } from './settings.ts';
@@ -51,6 +51,13 @@ export interface SessionDependencies {
 const reason = (error: unknown, otherwise: string) =>
   (error instanceof Error && error.message) || otherwise;
 
+const CUES: Record<Cue, string> = {
+  none: 'Show a hand to the camera',
+  show: 'Hold up an open hand to get ready',
+  ready: 'Ready: pinch to grab',
+  open: 'Open your hand, then pinch to grab',
+  fist: 'Pinch with your index finger out, not a fist',
+};
 const AXES = ['x', 'y', 'z'] as const;
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 const POSITIVE: (keyof Settings)[] = ['diagonalInches', 'eyeDistance', 'hfovDeg', 'ipdCm'];
@@ -339,7 +346,7 @@ export class TrackingSession {
       grab: clipped ? 'A hand is partly out of view: move back or toward the middle'
         : move.grabbed === 2 ? 'Both hands: pull apart, steer, or move together'
         : move.grabbed ? 'Grabbed: drag to turn'
-        : hands.length ? 'Open your hand, then pinch to grab' : 'Show a hand to the camera',
+        : CUES[hands.length && this.manipulator.cue === 'none' ? 'show' : this.manipulator.cue],
     });
     return move;
   }

@@ -48,8 +48,9 @@ async function loadHands() {
     baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'GPU' },
     runningMode: 'VIDEO',
     numHands: 2,
-    // Below the default 0.5, to hold on to hands seen at awkward angles.
-    minHandDetectionConfidence: 0.35,
+    // Finding a new hand takes the default 0.5, to pick up less that is not one. Holding on to
+    // a hand takes less, so it is not lost when seen at an awkward angle.
+    minHandDetectionConfidence: 0.5,
     minHandPresenceConfidence: 0.35,
     minTrackingConfidence: 0.35,
   });

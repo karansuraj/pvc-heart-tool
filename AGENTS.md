@@ -74,6 +74,13 @@ R3F conventions: `useFrame` for animation, `useGLTF` for models, `forwardRef` + 
 Turned on from the camera button in the viewer toolbar. Video is processed in the browser and never uploaded. MediaPipe (`@mediapipe/tasks-vision`, pinned) loads only when the camera is started, with WASM from jsDelivr and models from Google storage; each mode's model downloads the first time that mode is used.
 
 - **Hands are the default.** Pinch to turn, two pinches to zoom and roll, Space grips without a pinch, G switches modes. Head tracking is an extra the user can choose (the choice lasts until the page reloads), not a headline feature.
+- **Only deliberate gestures count** (`gestures.ts`; the rules answer real complaints, so keep all four):
+  - *Show first.* A hand new to view, or idle for 5 s, must hold itself open for 0.3 s before its pinch counts. A hand in use re-grips after a glance of open.
+  - *A fist is not a pinch.* The index tip must be out from the wrist (`POINTING`/`CURLED`); curling freezes the turn at once and lets go. The thumb-index gap alone let fists and relaxed hands grab. Space grips regardless.
+  - *A grip stays with one hand,* matched by position and size. Anything else starts afresh and has to show itself. Don't go back to nearest-wrist matching: that passed grips to other detections and let a stale one take the user's own.
+  - *Ignore what is not yours:* a detection on top of a bigger one, or (for 5 s after the hand was in use) far smaller than the hand in use.
+  - The direction line says which of these is the next step (`Manipulator.cue`).
+- **Camera readings can be far apart** on a busy or hot computer. Anything counted in time or per reading must still work at a few readings a second (there are slow-rate tests in `gestures.test.ts`); a limit that only holds at 30 a second once stopped any hand from grabbing.
 - **Head mode:** the view turns by the angle the head moves from its rest position. Only this mode uses the screen calibration, so it is only offered there.
 - **While the camera is on** a card at the lower left of the viewer (under the heart on narrow screens) always shows the current direction ("Open your hand, then pinch to grab") and Turn camera off. The video (mirrored preview, dots on the tracked hands, green while gripping), gesture list and options can be hidden; don't put the gesture list back into the hidden state. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
 - Hands move the camera, not the heart: one hand orbits like a mouse drag (so it can never lean the heart in the screen plane), two hands roll the picture about the line of sight. Two hands moved together shift the picture (`shiftView`, a projection offset), so the heart still turns about its own centre. One grip can change between shifting and zooming/rolling: `shiftShare` in `gestures.ts` blends them from the last 200 ms of movement (tuned on synthetic hands only; no two-handed recording exists). Mouse right-drag pan is unchanged and does move the pivot.
@@ -88,9 +95,9 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 
 **Close to the camera:** distance itself is not the problem (in recordings, a close hand fully in view read steadier than one at arm's length); hands leaving the picture is. Clipped hands are followed more gently and, after 0.5 s, the direction line asks the user to move back.
 
-**Known limitation (labelled Beta in the UI):** with another person in view their hands can be tracked as yours, since the tracker takes any two hands (`numHands: 2`). Seen in real use; to be handled in a later version.
+**Known limitation (labelled Beta in the UI):** hands are told apart only by where they are and how big they look. Someone sitting about as near the camera as the user can still take part, by showing an open hand and pinching, and the tracker reports only two hands (`numHands: 2`). A hand lowered with the pinch still closed and the index out moves the heart until it leaves the picture. There is no check for whether the user is facing the screen: that needs the face model running too, on a main thread already short of time.
 
-**State:** checked with a simulated camera and hands. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).
+**State:** checked with a simulated camera and hands, and against two 30 s recordings (pinching near and far, fist dragging, a still open hand). No recording has a hand being lowered, a second person or two-handed gestures, and the new-hand detection confidence (0.5) has not been tried on a camera. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).
 
 ## Rotation
 

@@ -78,7 +78,8 @@ Maps PVC origin hotspot positions to any heart model — no code changes needed.
 | Brightness | Vertical slider on toolbar (10%–300%) |
 | Collapse right panel | Chevron button or double-click divider |
 | Hand control (optional, uses camera) | Camera button on the toolbar |
-| Turn heart by hand | Pinch and drag (hand mode) |
+| Get hand control ready | Hold up an open hand until the card says Ready |
+| Turn heart by hand | Pinch, with the index finger out, and drag (hand mode) |
 | Zoom / roll by hand | Two pinches: pull apart / steer |
 | Shift the heart by hand | Two pinches moved together |
 | Grip without pinching | Hold Space (hand mode) |

@@ -75,3 +75,13 @@ for (const [order, apart] of [[[0, 1], true], [[0, 1], false], [[1, 0], true]]) 
     assert.equal(video.srcObject, null);
   });
 }
+
+test('reading from a camera that has gone away fails instead of freezing', async () => {
+  const { video, grant } = fakeCamera();
+  const starting = startTracker(video);
+  const track = grant(0);
+  const tracker = await starting;
+  assert.equal(tracker.read(), undefined);
+  track.readyState = 'ended';
+  assert.throws(() => tracker.read(), /disconnected/);
+});

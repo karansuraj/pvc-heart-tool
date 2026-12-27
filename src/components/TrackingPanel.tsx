@@ -181,13 +181,20 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
   const countdownTimer = useRef<number | undefined>(undefined);
   const [countdown, setCountdown] = useState(0);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [cameraId, setCameraId] = useState("");
   const { running, starting, mode, settings, screenName } = state;
   const [options, setOptions] = useState(false);
   const videoHidden = running && !open;
   const modeName = mode === "head" ? "Head tracking" : "Hand control";
   const visible = open || running || starting || state.status !== "";
 
+  const cancelCountdown = () => {
+    window.clearInterval(countdownTimer.current);
+    setCountdown(0);
+  };
+
   const turnOff = () => {
+    cancelCountdown();
     session.stop();
     onClose();
   };
@@ -195,14 +202,21 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
   const start = (deviceId?: string) => {
     if (videoRef.current) void session.start(videoRef.current, deviceId);
   };
-  const chooseMode = (next: Mode) => void session.setMode(next);
+  const chooseMode = (next: Mode) => {
+    cancelCountdown();
+    void session.setMode(next);
+  };
 
   // Camera names are only available once permission has been given.
   useEffect(() => {
     if (!running) return;
     void navigator.mediaDevices
       .enumerateDevices()
-      .then((devices) => setCameras(devices.filter((d) => d.kind === "videoinput")));
+      .then((devices) => {
+        setCameras(devices.filter((d) => d.kind === "videoinput"));
+        const stream = videoRef.current?.srcObject as MediaStream | null;
+        setCameraId(stream?.getVideoTracks()[0]?.getSettings().deviceId ?? "");
+      });
   }, [running]);
 
   useEffect(() => () => window.clearInterval(countdownTimer.current), []);
@@ -413,7 +427,11 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
               </>
             )}
             {cameras.length > 1 && (
-              <select style={{ ...field, width: "100%", marginTop: "4px" }} onChange={(e) => start(e.target.value)}>
+              <select
+                style={{ ...field, width: "100%", marginTop: "4px" }}
+                value={cameraId}
+                onChange={(e) => start(e.target.value)}
+              >
                 {cameras.map((camera, i) => (
                   <option key={camera.deviceId} value={camera.deviceId}>
                     {camera.label || `Camera ${i + 1}`}

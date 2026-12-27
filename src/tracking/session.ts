@@ -47,6 +47,10 @@ export interface SessionDependencies {
   startTracker: (video: HTMLVideoElement, deviceId?: string) => Promise<Tracker>;
 }
 
+// Not everything thrown is an Error: MediaPipe rejects with a bare event when a download fails.
+const reason = (error: unknown, otherwise: string) =>
+  (error instanceof Error && error.message) || otherwise;
+
 const AXES = ['x', 'y', 'z'] as const;
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 const POSITIVE: (keyof Settings)[] = ['diagonalInches', 'eyeDistance', 'hfovDeg', 'ipdCm'];
@@ -124,7 +128,7 @@ export class TrackingSession {
       if (attempt !== this.attempt) return;
       console.error(error);
       this.stop();
-      this.set({ status: `Could not start: ${(error as Error).message}` });
+      this.set({ status: `Could not start: ${reason(error, 'the camera could not be opened.')}` });
     }
   }
 
@@ -162,10 +166,11 @@ export class TrackingSession {
       await tracker?.setHands(mode === 'hands');
     } catch (error) {
       console.error(error);
-      if (tracker !== this.tracker) return;
+      if (tracker !== this.tracker || mode !== this.state.mode) return;
       this.stop();
       const what = mode === 'hands' ? 'hand control' : 'head tracking';
-      this.set({ status: `Could not start ${what}: ${(error as Error).message}` });
+      const why = reason(error, 'the tracking files could not be downloaded. Check your connection.');
+      this.set({ status: `Could not start ${what}: ${why}` });
     }
   }
 
@@ -176,7 +181,15 @@ export class TrackingSession {
 
   tick(timeSeconds: number, dtSeconds: number): Frame {
     if (this.deps.screen().name !== this.state.screenName) this.loadSettings();
-    const move = this.tracker ? this.read(timeSeconds) : null;
+    let move: Move | null = null;
+    try {
+      move = this.tracker ? this.read(timeSeconds) : null;
+    } catch (error) {
+      // This runs inside the draw loop: an error left to escape would stop the heart being drawn.
+      console.error(error);
+      this.stop();
+      this.set({ status: `Tracking stopped: ${reason(error, 'something went wrong.')} Turn it on again.` });
+    }
     this.ease(dtSeconds, timeSeconds);
     const paused = !this.tracker || this.state.mode === 'hands';
     const head = this.view.update(this.offset(timeSeconds), paused ? ZERO : null, dtSeconds);

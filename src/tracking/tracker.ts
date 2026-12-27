@@ -90,6 +90,7 @@ let latestStart = 0;
 
 export async function startTracker(video: HTMLVideoElement, deviceId?: string): Promise<Tracker> {
   const start = ++latestStart;
+  if (!navigator.mediaDevices) throw new Error('this browser does not allow camera use on this page');
   const stream = await navigator.mediaDevices.getUserMedia({
     video: {
       width: { ideal: 1280 },
@@ -134,12 +135,23 @@ export async function startTracker(video: HTMLVideoElement, deviceId?: string): 
     },
 
     read() {
+      // Unplugged, or permission withdrawn: no more frames will ever come.
+      if (stream.getTracks().some((track) => track.readyState === 'ended')) {
+        throw new Error('the camera disconnected');
+      }
       if (video.readyState < 2 || !isNewFrame()) return undefined;
       const now = performance.now();
-      if (handsWanted) return hands ? { eyes: undefined, hands: hands.detectForVideo(video, now).landmarks } : undefined;
-      if (!face) return undefined;
-      const found = face.detectForVideo(video, now).faceLandmarks[0];
-      return { eyes: found ? IRIS_CENTRES.map((i) => found[i]) : null, hands: null };
+      try {
+        if (handsWanted) return hands ? { eyes: undefined, hands: hands.detectForVideo(video, now).landmarks } : undefined;
+        if (!face) return undefined;
+        const found = face.detectForVideo(video, now).faceLandmarks[0];
+        return { eyes: found ? IRIS_CENTRES.map((i) => found[i]) : null, hands: null };
+      } catch (error) {
+        // A model that has broken stays broken: load it afresh next time.
+        facePromise = null;
+        handsPromise = null;
+        throw error;
+      }
     },
 
     stop() {

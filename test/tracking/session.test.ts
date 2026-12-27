@@ -23,7 +23,7 @@ function hand(x: number, gap: number) {
 
 function setup({ fail = '', failModel = false } = {}) {
   const store = new Map<string, string>();
-  const camera = { reading: { eyes: null, hands: null } as Reading, hands: false, stopped: false };
+  const camera = { reading: { eyes: null, hands: null } as Reading, hands: false, stopped: false, broken: '' };
   const screen = { name: 'laptop', width: 1512, height: 982 };
   const session = new TrackingSession({
     storage: {
@@ -39,7 +39,10 @@ function setup({ fail = '', failModel = false } = {}) {
           if (failModel) throw new Error('model blocked');
           camera.hands = on;
         },
-        read: () => camera.reading,
+        read: () => {
+          if (camera.broken) throw new Error(camera.broken);
+          return camera.reading;
+        },
         stop: () => { camera.stopped = true; },
       };
     },
@@ -218,4 +221,49 @@ test('a hand that stays partly out of view is asked to move back, a brief one is
 
   run(0.2, showing(0.5, 1));
   assert.doesNotMatch(session.getState().grab, /move back/i);
+});
+
+test('a failure while reading the camera turns tracking off and says so, without breaking the draw loop', async () => {
+  const { session, camera, run } = setup();
+  await session.start(video);
+  camera.broken = 'the camera disconnected';
+  assert.doesNotThrow(() => run(0.2));
+  assert.equal(session.getState().running, false);
+  assert.equal(camera.stopped, true);
+  assert.match(session.getState().status, /stopped.*camera disconnected/i);
+});
+
+test('a download that fails without a message still says what went wrong', async () => {
+  // MediaPipe rejects with a DOM event, not an Error, when its files are blocked.
+  const session = new TrackingSession({
+    storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    screen: () => ({ name: 'a', width: 1, height: 1 }),
+    startTracker: async () => ({
+      setHands: () => Promise.reject({ type: 'error' }),
+      read: () => undefined,
+      stop: () => {},
+    }),
+  });
+  await session.start(video);
+  assert.match(session.getState().status, /could not start hand control.*connection/i);
+});
+
+test('a late failure from the mode you left does not stop the one you are in', async () => {
+  let fail;
+  const session = new TrackingSession({
+    storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    screen: () => ({ name: 'a', width: 1, height: 1 }),
+    startTracker: async () => ({
+      setHands: (on) => (on ? new Promise((_, reject) => { fail = reject; }) : Promise.resolve()),
+      read: () => undefined,
+      stop: () => {},
+    }),
+  });
+  void session.start(video);
+  await new Promise((resolve) => setImmediate(resolve));
+  await session.setMode('head');
+  fail(new Error('hand model blocked'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(session.getState().running, true);
+  assert.equal(session.getState().mode, 'head');
 });

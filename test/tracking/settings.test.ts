@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadProfile, saveProfile, markMounted, resetScreen } from '../../src/tracking/settings.ts';
+import { loadProfile, saveProfile, markMounted, resetScreen, safeStorage } from '../../src/tracking/settings.ts';
 
 function fakeStorage(entries = {}) {
   const map = new Map(Object.entries(entries).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -55,4 +55,23 @@ test('two identical monitors keep separate calibrations', () => {
   saveProfile(storage, '2560x1440 at -2560,0', { ...left, cameraRight: 60 });
 
   assert.equal(loadProfile(storage, '2560x1440 at 1512,0').settings.cameraRight, 0);
+});
+
+test('a browser that blocks site data gets defaults and remembers for this visit only', () => {
+  const storage = safeStorage(() => { throw new Error('SecurityError'); });
+  assert.equal(loadProfile(storage, 'a').isNew, true);
+  storage.setItem('key', 'value');
+  assert.equal(storage.getItem('key'), 'value');
+  storage.removeItem('key');
+  assert.equal(storage.getItem('key'), null);
+});
+
+test('storage that refuses writes does not throw', () => {
+  const full = safeStorage(() => ({
+    getItem: () => null,
+    setItem: () => { throw new Error('QuotaExceededError'); },
+    removeItem: () => {},
+  }));
+  assert.doesNotThrow(() => full.setItem('key', 'value'));
+  assert.equal(full.getItem('key'), 'value');
 });

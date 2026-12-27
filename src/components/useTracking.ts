@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { TrackingSession, type ScreenInfo } from "../tracking/session.ts";
+import { safeStorage } from "../tracking/settings.ts";
 import { startTracker } from "../tracking/tracker.ts";
 
 // Screens are told apart by resolution and by where they sit on the desktop, so two
@@ -12,7 +13,7 @@ function currentScreen(): ScreenInfo {
 
 export function useTracking() {
   const [session] = useState(
-    () => new TrackingSession({ storage: window.localStorage, screen: currentScreen, startTracker })
+    () => new TrackingSession({ storage: safeStorage(() => window.localStorage), screen: currentScreen, startTracker })
   );
   const state = useSyncExternalStore(session.subscribe, session.getState);
   // Release the camera if the viewer goes away.

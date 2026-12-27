@@ -11,6 +11,8 @@ interface Props {
   onClose: () => void;
   /** Narrow screens: a block under the heart, so nothing covers it. */
   stacked?: boolean;
+  /** Phones on their side: a column beside the heart. */
+  sideways?: boolean;
 }
 
 const button: React.CSSProperties = {
@@ -178,7 +180,7 @@ function HandDots({ session }: { session: TrackingSession }) {
   );
 }
 
-export function TrackingPanel({ session, state, open, onOpen, onClose, stacked = false }: Props) {
+export function TrackingPanel({ session, state, open, onOpen, onClose, stacked = false, sideways = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const countdownTimer = useRef<number | undefined>(undefined);
   const [countdown, setCountdown] = useState(0);
@@ -286,7 +288,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose, stacked =
             top: "12px",
             background: "rgba(90,62,8,0.92)",
             color: "#ffe3a3",
-            ...(stacked ? { whiteSpace: "normal", width: "max-content", maxWidth: "calc(100% - 16px)" } : {}),
+            ...(stacked || sideways ? { whiteSpace: "normal", width: "max-content", maxWidth: "calc(100% - 16px)" } : {}),
           }}
         >
           {state.warning}
@@ -295,10 +297,12 @@ export function TrackingPanel({ session, state, open, onOpen, onClose, stacked =
       {/* Hidden rather than removed when not in use, so the video element is always there to start */}
       <div
         style={{
-          // Stacked, it takes its own space under the heart and scrolls when there isn't enough.
+          // On a phone it takes its own space, under or beside the heart, and scrolls when there isn't enough.
           ...(stacked
             ? { position: "relative", flex: "0 1 auto", minHeight: 0, maxHeight: "40dvh", width: "100%" }
-            : {
+            : sideways
+              ? { position: "relative", flex: "0 1 270px", minWidth: 0 }
+              : {
                 position: "absolute",
                 left: "60px",
                 bottom: "48px",
@@ -316,7 +320,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose, stacked =
           fontSize: "12px",
         }}
       >
-        <div style={{ ...row, marginTop: 0 }}>
+        <div style={{ ...row, marginTop: 0, ...(sideways ? { flexWrap: "wrap" } : {}) }}>
           <span style={{ fontWeight: 600, fontSize: "13px", whiteSpace: "nowrap" }}>
             {running ? `${modeName} on` : "Hand control"}
             <span
@@ -387,7 +391,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose, stacked =
             autoPlay
             muted
             playsInline
-            style={{ display: "block", maxWidth: "100%", maxHeight: stacked ? "11dvh" : "30vh" }}
+            style={{ display: "block", maxWidth: "100%", maxHeight: stacked ? "11dvh" : sideways ? "22dvh" : "30vh" }}
           />
           {running && !videoHidden && <HandDots session={session} />}
         </div>

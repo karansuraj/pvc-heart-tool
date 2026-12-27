@@ -16,6 +16,8 @@ interface ViewerControlsProps {
   cameraShown: boolean;
   /** A row under the heart, instead of a column over its left side. */
   horizontal?: boolean;
+  /** Two columns beside the heart, for screens too short for one. */
+  sideways?: boolean;
 }
 
 const btnStyle: React.CSSProperties = {
@@ -113,9 +115,10 @@ export function ViewerControls({
   cameraOn,
   cameraShown,
   horizontal = false,
+  sideways = false,
 }: ViewerControlsProps) {
-  // The row has no room to spare for dividers on a phone.
-  const divider = horizontal ? null : (
+  // A phone has no room to spare for dividers.
+  const divider = horizontal || sideways ? null : (
     <div style={{ width: "24px", height: "1px", background: "rgba(255,255,255,0.15)", margin: "2px auto" }} />
   );
 
@@ -123,16 +126,26 @@ export function ViewerControls({
     <div
       style={{
         ...(horizontal
-          ? { flexShrink: 0, justifyContent: "center", padding: "6px 4px", gap: "4px" }
-          : {
-              position: "absolute",
-              left: "12px",
-              top: "50%",
-              transform: "translateY(-50%)",
-              flexDirection: "column",
-              gap: "6px",
-            }),
-        display: "flex",
+          ? { display: "flex", flexShrink: 0, justifyContent: "center", padding: "6px 4px", gap: "4px" }
+          : sideways
+            ? {
+                display: "grid",
+                gridTemplateColumns: "repeat(2, 36px)",
+                order: -1, // first in the row, though after the heart in the page
+                alignContent: "center",
+                flexShrink: 0,
+                padding: "4px",
+                gap: "4px",
+              }
+            : {
+                display: "flex",
+                position: "absolute",
+                left: "12px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                flexDirection: "column",
+                gap: "6px",
+              }),
         zIndex: 10,
       }}
     >

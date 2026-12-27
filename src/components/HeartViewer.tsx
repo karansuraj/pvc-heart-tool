@@ -29,6 +29,8 @@ interface HeartViewerProps {
   modelId?: string;
   /** Narrow screens: toolbar and hand control sit below the heart instead of over it. */
   stacked?: boolean;
+  /** Phones on their side: toolbar, heart and hand control in a row, none over another. */
+  sideways?: boolean;
 }
 
 export function HeartViewer({
@@ -41,6 +43,7 @@ export function HeartViewer({
   pendingPosition,
   modelId,
   stacked = false,
+  sideways = false,
 }: HeartViewerProps) {
   const cameraRef = useRef<CameraControllerHandle>(null);
   const [autoRotate, setAutoRotate] = useState(false);
@@ -111,7 +114,7 @@ export function HeartViewer({
         width: "100%",
         ...(stacked ? { minHeight: 0 } : { height: "100%" }),
         display: "flex",
-        flexDirection: "column",
+        flexDirection: sideways ? "row" : "column",
         background: "#0a0a1a",
         position: "relative",
       }}
@@ -120,7 +123,11 @@ export function HeartViewer({
       <div
         style={{
           position: "relative",
-          ...(stacked ? { flex: "0 1000 48dvh", minHeight: "28dvh" } : { flex: 1, minHeight: 0 }),
+          ...(stacked
+            ? { flex: "0 1000 48dvh", minHeight: "28dvh" }
+            : sideways
+              ? { flex: "1 1 0", minWidth: "160px" }
+              : { flex: 1, minHeight: 0 }),
         }}
       >
         <Canvas
@@ -244,6 +251,7 @@ export function HeartViewer({
         {/* Settings panel */}
         {settingsOpen && (
           <VisualSettingsPanel
+            sideways={sideways}
             settings={visualSettings}
             onChange={setVisualSettings}
             onClose={() => setSettingsOpen(false)}
@@ -302,7 +310,7 @@ export function HeartViewer({
             fontSize: "10px",
             color: "rgba(255,255,255,0.35)",
             pointerEvents: "none",
-            whiteSpace: "nowrap",
+            ...(sideways ? { width: "100%", textAlign: "center" } : { whiteSpace: "nowrap" }),
           }}
         >
           {touch
@@ -313,9 +321,10 @@ export function HeartViewer({
         </div>
       </div>
 
-      {/* Toolbar: over the heart, or a row under it when stacked */}
+      {/* Toolbar: over the heart, a row under it when stacked, or a column beside it on a phone on its side */}
       <ViewerControls
         horizontal={stacked}
+        sideways={sideways}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onResetView={handleResetView}
@@ -334,6 +343,7 @@ export function HeartViewer({
       {/* Head and hand tracking panel */}
       <TrackingPanel
         stacked={stacked}
+        sideways={sideways}
         session={session}
         state={tracking}
         open={trackingOpen}

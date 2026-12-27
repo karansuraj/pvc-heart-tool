@@ -68,12 +68,15 @@ interface VisualSettingsPanelProps {
   settings: VisualSettingsState;
   onChange: (settings: VisualSettingsState) => void;
   onClose: () => void;
+  /** Phones on their side: the panel fits the narrower heart area, which has no toolbar over it. */
+  sideways?: boolean;
 }
 
 export function VisualSettingsPanel({
   settings,
   onChange,
   onClose,
+  sideways = false,
 }: VisualSettingsPanelProps) {
   const update = (partial: Partial<VisualSettingsState>) => {
     onChange({ ...settings, ...partial });
@@ -100,6 +103,10 @@ export function VisualSettingsPanel({
         zIndex: 20,
         color: "#fff",
         fontSize: "12px",
+        ...(sideways
+          ? // Narrow, so most of the heart stays visible while the sliders change it
+            { left: "4px", top: "4px", width: "min(190px, calc(100% - 8px))", maxHeight: "calc(100% - 8px)", boxSizing: "border-box" }
+          : {}),
       }}
     >
       {/* Header */}

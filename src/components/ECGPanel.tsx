@@ -306,7 +306,7 @@ export function ECGPanel({ origin }: ECGPanelProps) {
         <div
           onClick={handleOpen}
           style={{ cursor: "zoom-in", position: "relative" }}
-          title="Click to expand"
+          data-tip="Click to expand"
         >
           <canvas
             ref={canvasRef}
@@ -386,6 +386,7 @@ export function ECGPanel({ origin }: ECGPanelProps) {
             </div>
             <button
               onClick={handleClose}
+              data-tip="Back to the heart"
               style={{
                 background: "rgba(255,255,255,0.1)",
                 border: "1px solid rgba(255,255,255,0.2)",

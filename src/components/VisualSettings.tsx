@@ -107,6 +107,8 @@ export function VisualSettingsPanel({
         <span style={{ fontWeight: 600, fontSize: "13px" }}>Display Settings</span>
         <button
           onClick={onClose}
+          data-tip="Close settings"
+          aria-label="Close settings"
           style={{
             background: "none",
             border: "none",
@@ -149,6 +151,7 @@ export function VisualSettingsPanel({
           {settings.colorTint && (
             <button
               onClick={() => update({ colorTint: "" })}
+              data-tip="Back to the original colours"
               style={{ background: "none", border: "none", color: "#4488ff", cursor: "pointer", fontSize: "10px", padding: 0 }}
             >
               Clear
@@ -212,6 +215,7 @@ export function VisualSettingsPanel({
       {/* Reset button */}
       <button
         onClick={resetDefaults}
+        data-tip="Undo all display changes"
         style={{
           width: "100%",
           padding: "6px",

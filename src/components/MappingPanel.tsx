@@ -69,6 +69,7 @@ export function MappingPanel({
           </h3>
           <button
             onClick={onExit}
+            data-tip="Leave mapping mode"
             style={{
               background: "#444",
               color: "#fff",
@@ -188,7 +189,8 @@ export function MappingPanel({
                       padding: "0 2px",
                       lineHeight: 1,
                     }}
-                    title="Clear mapping"
+                    data-tip="Clear mapping"
+                    aria-label="Clear mapping"
                   >
                     ×
                   </button>
@@ -212,6 +214,7 @@ export function MappingPanel({
         >
           <button
             onClick={exportJson}
+            data-tip="Copy every placement to the clipboard"
             style={{
               width: "100%",
               padding: "8px",

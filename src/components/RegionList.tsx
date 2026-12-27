@@ -100,7 +100,8 @@ export function RegionList({ selectedId, hoveredId, onSelectRegion, onOpenDetail
                   {/* Detail arrow — opens detail view */}
                   <button
                     onClick={() => onOpenDetail(origin.id)}
-                    title="View details"
+                    data-tip="View details"
+                    aria-label="View details"
                     style={{
                       display: "flex",
                       alignItems: "center",

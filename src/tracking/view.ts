@@ -1,10 +1,8 @@
 // How tracking changes what is drawn. Mouse controls keep their own camera; these
 // adjust the displayed one, so both work at once.
-import { Spherical, Vector3, type PerspectiveCamera } from 'three';
+import { Vector3, type PerspectiveCamera } from 'three';
 import { glide } from './geometry.ts';
 import type { Vec3 } from './geometry.ts';
-
-const HIGHEST = Math.PI / 12; // hands stop 15 degrees short of looking straight down or up
 
 // Treats the screen as a window onto the orbit target. `head` is how far the eyes have
 // moved from where they rest, in cm (right, up, toward the viewer). The camera must
@@ -42,21 +40,7 @@ export function applyHeadView(
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
-// One-handed movement orbits the camera the way a mouse drag does: round the upright
-// axis, or over and under it. That can never lean the heart sideways, however the hand
-// wanders. `yaw` and `pitch` turn the facing side of the heart right and down.
-export function orbit(position: Vector3, target: Vector3, yaw: number, pitch: number) {
-  const offset = new Spherical().setFromVector3(position.clone().sub(target));
-  offset.theta -= yaw;
-  // If the mouse has already gone further than hands may, don't snap back.
-  const top = Math.min(HIGHEST, offset.phi);
-  const bottom = Math.max(Math.PI - HIGHEST, offset.phi);
-  offset.phi = Math.min(bottom, Math.max(top, offset.phi - pitch));
-  offset.makeSafe();
-  position.setFromSpherical(offset).add(target);
-}
-
-// Turns a drag as seen on screen into the unrolled directions that orbit() works in.
+// Turns a drag as seen on screen into the unrolled directions that orbiting works in.
 export function dragForRoll({ yaw, pitch }: { yaw: number; pitch: number }, roll: number) {
   const cos = Math.cos(roll);
   const sin = Math.sin(roll);

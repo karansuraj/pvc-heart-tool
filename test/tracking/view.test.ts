@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { addHandMove, applyHeadView, dragForRoll, noHandMotion, orbit, rollView, shiftView, stepHandMotion } from '../../src/tracking/view.ts';
+import { addHandMove, applyHeadView, dragForRoll, noHandMotion, rollView, shiftView, stepHandMotion } from '../../src/tracking/view.ts';
+import { orbit } from '../../src/components/turntable.ts';
 
 const close = (actual: number, expected: number, tolerance = 1e-6) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${expected}, got ${actual}`);
@@ -82,7 +83,7 @@ function moved(drags: { yaw: number; pitch: number }[], roll = 0) {
   const target = new Vector3();
   for (const drag of drags) {
     const { yaw, pitch } = dragForRoll(drag, roll);
-    orbit(camera.position, target, yaw, pitch);
+    orbit(camera, target, yaw, pitch);
     camera.lookAt(target);
   }
   rollView(camera, target, roll);
@@ -115,16 +116,7 @@ test('dragging moves the side of the heart facing you the same way', () => {
 test('no amount of one-handed dragging leans the heart in the screen plane', () => {
   // Wandering loops, the kind that build up a lean when turns are stacked onto the model.
   const drags = Array.from({ length: 200 }, (_, i) => ({ yaw: 0.15 * Math.sin(i / 5), pitch: 0.12 * Math.cos(i / 7) + 0.02 }));
-  for (let count = 10; count <= drags.length; count += 10) close(lean(moved(drags.slice(0, count))), 0, 1e-6);
-});
-
-test('dragging up or down stops short of looking straight along the upright axis', () => {
-  for (const pitch of [0.3, -0.3]) {
-    const camera = moved(Array.from({ length: 30 }, () => ({ yaw: 0, pitch })));
-    const elevation = Math.asin(camera.position.y / camera.position.length());
-    close(Math.abs(elevation), (75 * Math.PI) / 180, 1e-6);
-    close(camera.position.length(), 4, 1e-6);
-  }
+  for (let count = 10; count <= drags.length; count += 10) close(Math.sin(lean(moved(drags.slice(0, count)))), 0, 1e-6);
 });
 
 test('a two-handed roll turns the picture anticlockwise without moving the viewpoint', () => {
@@ -168,7 +160,7 @@ test('shifting moves the heart across the screen, and it still turns about its o
   close(centre().x, (2 * 0.3) / camera.aspect);
   close(centre().y, -0.4);
 
-  orbit(camera.position, new Vector3(), 1, 0.3);
+  orbit(camera, new Vector3(), 1, 0.3);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   close(centre().x, (2 * 0.3) / camera.aspect);

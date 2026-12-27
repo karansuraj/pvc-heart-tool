@@ -2,24 +2,18 @@ import { useRef, useEffect, useImperativeHandle, forwardRef, useMemo } from "rea
 import { useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { easeTurn, orbit, readTurn, type Turn } from "./turntable.ts";
+import { orbit } from "../tracking/view.ts";
 
 const FALLBACK_CAM_OFFSET = new THREE.Vector3(0, 1, 4);
 const ZOOM_STEP = 0.8;
 const MIN_DISTANCE = 0;
 const MAX_DISTANCE = 12;
 const MIN_HAND_DISTANCE = 0.6; // hand zoom stops before it goes inside the model
-// The feel of OrbitControls' rotation, which these replace: a full turn for a drag of the viewer's
-// height divided by the speed, trailing off by this share each 60th of a second.
-const ROTATE_SPEED = 0.7;
-const DAMPING = 0.12;
 const STORAGE_KEY_VIEW = "pvc-default-camera-view";
 
 interface SavedView {
   position: [number, number, number];
   target: [number, number, number];
-  /** -1 if it was saved upside down */
-  up?: number;
 }
 
 function loadDefaultView(): SavedView | null {
@@ -66,10 +60,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
     const orbitTargetVec = new THREE.Vector3(...orbitTarget);
 
     const zoomTarget = useRef<number | null>(null);
-    const flyTarget = useRef<Turn | null>(null);
-    /** Turning still to be applied from mouse or touch drags, in radians */
-    const dragLeft = useRef({ yaw: 0, pitch: 0 });
-    const autoRotateRef = useRef(autoRotate);
+    const flyTarget = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
     /** Target horizontal angle for spin-to — null = no active spin */
     const spinTarget = useRef<number | null>(null);
 
@@ -78,7 +69,6 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
       const saved = loadDefaultView();
       if (saved) {
         camera.position.set(...saved.position);
-        camera.up.set(0, saved.up ?? 1, 0);
         if (controlsRef.current) {
           controlsRef.current.target.set(...saved.target);
           controlsRef.current.update();
@@ -92,7 +82,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         if (!controls) return;
         flyTarget.current = null;
         spinTarget.current = null;
-        orbit(camera, controls.target, yaw, pitch);
+        orbit(camera.position, controls.target, yaw, pitch);
         controls.update();
       },
       zoomBy(ratio: number) {
@@ -121,20 +111,17 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
       },
       resetView() {
         const saved = loadDefaultView();
-        const home = saved
-          ? {
-              position: new THREE.Vector3(...saved.position),
-              up: new THREE.Vector3(0, saved.up ?? 1, 0),
-              target: new THREE.Vector3(...saved.target),
-            }
-          : {
-              position: orbitTargetVec.clone().add(FALLBACK_CAM_OFFSET),
-              up: new THREE.Vector3(0, 1, 0),
-              target: orbitTargetVec.clone(),
-            };
-        dragLeft.current = { yaw: 0, pitch: 0 };
-        spinTarget.current = null;
-        flyTarget.current = readTurn(home, home.target);
+        if (saved) {
+          flyTarget.current = {
+            pos: new THREE.Vector3(...saved.position),
+            target: new THREE.Vector3(...saved.target),
+          };
+        } else {
+          flyTarget.current = {
+            pos: orbitTargetVec.clone().add(FALLBACK_CAM_OFFSET),
+            target: orbitTargetVec.clone(),
+          };
+        }
       },
       setAutoRotate(v: boolean) {
         if (controlsRef.current) {
@@ -156,7 +143,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         if (!controls) return;
         const pos: [number, number, number] = [camera.position.x, camera.position.y, camera.position.z];
         const tgt: [number, number, number] = [controls.target.x, controls.target.y, controls.target.z];
-        saveDefaultView({ position: pos, target: tgt, up: camera.up.y });
+        saveDefaultView({ position: pos, target: tgt });
       },
     }));
 
@@ -181,22 +168,18 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         controls.update();
       }
 
-      // Dragging turns the heart, with a little glide after letting go.
-      const drag = dragLeft.current;
-      if (drag.yaw || drag.pitch) {
-        const share = 1 - Math.pow(1 - DAMPING, delta * 60);
-        flyTarget.current = null;
-        spinTarget.current = null;
-        orbit(camera, controls.target, drag.yaw * share, drag.pitch * share);
-        const left = 1 - share;
-        const done = Math.abs(drag.yaw) + Math.abs(drag.pitch) < 1e-4;
-        dragLeft.current = done ? { yaw: 0, pitch: 0 } : { yaw: drag.yaw * left, pitch: drag.pitch * left };
-        controls.update();
-      }
-
       // Smooth fly-to (used for resetView)
       if (flyTarget.current) {
-        if (easeTurn(camera, controls.target, flyTarget.current, Math.min(1, delta * 5))) flyTarget.current = null;
+        const { pos, target } = flyTarget.current;
+        const speed = Math.min(1, delta * 5);
+        camera.position.lerp(pos, speed);
+        controls.target.lerp(target, speed);
+
+        if (camera.position.distanceTo(pos) < 0.02 && controls.target.distanceTo(target) < 0.02) {
+          camera.position.copy(pos);
+          controls.target.copy(target);
+          flyTarget.current = null;
+        }
         controls.update();
       }
 
@@ -235,51 +218,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
       }
     }, [orbitTarget[0], orbitTarget[1], orbitTarget[2]]);
 
-    // OrbitControls cannot turn past straight up or down, so dragging to turn is done here.
-    // It keeps zooming and panning, on the same element.
-    const element = useThree((state) => (state.events.connected as HTMLElement | undefined) ?? state.gl.domElement);
     useEffect(() => {
-      const page = element.ownerDocument;
-      const pointers = new Set<number>();
-      let last: { id: number; x: number; y: number } | null = null;
-      const stop = () => {
-        last = null;
-        if (controlsRef.current) controlsRef.current.autoRotate = autoRotateRef.current;
-      };
-      const down = (e: PointerEvent) => {
-        pointers.add(e.pointerId);
-        // A second finger means pinch to zoom; other buttons and modifiers pan.
-        if (pointers.size > 1 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return stop();
-        last = { id: e.pointerId, x: e.clientX, y: e.clientY };
-        if (controlsRef.current) controlsRef.current.autoRotate = false;
-      };
-      const move = (e: PointerEvent) => {
-        if (last?.id !== e.pointerId) return;
-        const scale = (2 * Math.PI * ROTATE_SPEED) / element.clientHeight;
-        dragLeft.current = {
-          yaw: dragLeft.current.yaw + (e.clientX - last.x) * scale,
-          pitch: dragLeft.current.pitch + (e.clientY - last.y) * scale,
-        };
-        last = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      };
-      const up = (e: PointerEvent) => {
-        pointers.delete(e.pointerId);
-        if (last?.id === e.pointerId) stop();
-      };
-      element.addEventListener("pointerdown", down);
-      page.addEventListener("pointermove", move);
-      page.addEventListener("pointerup", up);
-      page.addEventListener("pointercancel", up);
-      return () => {
-        element.removeEventListener("pointerdown", down);
-        page.removeEventListener("pointermove", move);
-        page.removeEventListener("pointerup", up);
-        page.removeEventListener("pointercancel", up);
-      };
-    }, [element]);
-
-    useEffect(() => {
-      autoRotateRef.current = autoRotate;
       if (controlsRef.current) {
         controlsRef.current.autoRotate = autoRotate;
         controlsRef.current.autoRotateSpeed = 1.0;
@@ -292,12 +231,13 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         camera={camera}
         enablePan={true}
         enableZoom={true}
-        enableRotate={false}
+        enableRotate={true}
         minDistance={MIN_DISTANCE}
         maxDistance={MAX_DISTANCE}
         target={orbitTarget}
         enableDamping={true}
         dampingFactor={0.12}
+        rotateSpeed={0.7}
         panSpeed={0.7}
         zoomSpeed={0.35}
       />

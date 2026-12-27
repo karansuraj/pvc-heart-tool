@@ -415,7 +415,6 @@ Workstreams A, B, and C come together when the validated clinical content and so
 - BVH (Bounding Volume Hierarchy) acceleration via `three-mesh-bvh` for fast raycasting on high-poly models
 - Smooth camera damping on all interactions
 - Auto-rotate off by default (toggle available)
-- Rotation carries on over the top in every direction without leaning the heart; Reset view brings it upright (`src/components/turntable.ts`)
 
 **Layout (implemented):**
 - Collapsible right panel (drag handle + chevron button, double-click to toggle)

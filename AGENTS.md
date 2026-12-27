@@ -52,8 +52,7 @@ src/App.tsx                    Root state: selectedId, detailId, hoveredId, mapp
 ├── components/HeartViewer.tsx     R3F Canvas, lighting, camera, hotspots, visual settings
 │   ├── HeartModel.tsx             GLB load, auto-center/scale, BVH, material/visual settings
 │   ├── Hotspot.tsx                Clickable origin markers, hover/selected state, labels
-│   ├── turntable.ts               Rotation that carries on over the top (tests: test/turntable.test.ts)
-│   ├── CameraController.tsx       Drag to rotate (own), OrbitControls zoom/pan, smooth zoom, spin-to-hotspot, save/load view
+│   ├── CameraController.tsx       OrbitControls, smooth zoom, spin-to-hotspot, save/load view
 │   ├── SurfacePointer.tsx         Raycasts mouse onto heart surface (mapping mode)
 │   ├── ViewerControls.tsx         Toolbar: zoom, reset, rotate, focus, save view, settings
 │   └── VisualSettings.tsx         Brightness, roughness, metalness, opacity, wireframe, tint
@@ -74,7 +73,7 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 - **Hands are the default.** Pinch to turn, two pinches to zoom and roll, Space grips without a pinch, G switches modes. Head tracking is an extra the user can choose (the last choice is remembered), not a headline feature.
 - **Head mode:** the view turns by the angle the head moves from its rest position. Only this mode uses the screen calibration, so it is only offered there.
 - **While the camera is on** a card at the lower left of the viewer always shows the current direction ("Open your hand, then pinch to grab") and Turn camera off. The video (mirrored preview, dots on the tracked hands, green while gripping), gesture list and options can be hidden; don't put the gesture list back into the hidden state. The toolbar camera icon also carries a green dot. Keep all of this: it is how people know they are being tracked and what to do. A hidden `<video>` is shrunk and made transparent, never `display: none`, which can stop camera frames arriving.
-- Hands move the camera, not the heart: one hand turns it like a mouse drag (`turntable.ts`, so it can never lean the heart in the screen plane), two hands roll the picture about the line of sight. Two hands moved together shift the picture (`shiftView`, a projection offset), so the heart still turns about its own centre. One grip can change between shifting and zooming/rolling: `shiftShare` in `gestures.ts` blends them from the last 200 ms of movement (tuned on synthetic hands only; no two-handed recording exists). Mouse right-drag pan is unchanged and does move the pivot.
+- Hands move the camera, not the heart: one hand orbits like a mouse drag (so it can never lean the heart in the screen plane), two hands roll the picture about the line of sight. Two hands moved together shift the picture (`shiftView`, a projection offset), so the heart still turns about its own centre. One grip can change between shifting and zooming/rolling: `shiftShare` in `gestures.ts` blends them from the last 200 ms of movement (tuned on synthetic hands only; no two-handed recording exists). Mouse right-drag pan is unchanged and does move the pivot.
 - Camera readings arrive 30 times a second and are eased in two stages (`glide`); a single `approach` makes on-screen speed visibly pulse.
 - Tracking runs on the main thread. A worker version was tried (December 2026) and not kept: drawing hitched less, but hand updates fell by about a third and lag grew.
 - `src/tracking/` holds the logic (`session.ts`, `gestures.ts`, `geometry.ts`, `view.ts`, `tracker.ts`, `settings.ts`); the UI is `TrackingPanel.tsx`, and `TrackingRig.tsx` applies it each frame.
@@ -89,10 +88,6 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 **Known limitation (labelled Beta in the UI):** with another person in view their hands can be tracked as yours, since the tracker takes any two hands (`numHands: 2`). Seen in real use; to be handled in a later version.
 
 **State:** checked with a simulated camera and hands. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).
-
-## Rotation
-
-Dragging turns the camera round the heart and over it with no stop: past straight up or down it is upside down (`camera.up` is -Y), and Reset view brings it upright. `OrbitControls` cannot do this (it clamps to the poles), so `enableRotate` is off and `CameraController` handles drags itself; zoom, pan and auto-rotate are still OrbitControls'. Don't turn its rotation back on, and don't use `TrackballControls`: it lets the heart lean.
 
 ## Data layer (single source of truth for content: `src/data/`)
 

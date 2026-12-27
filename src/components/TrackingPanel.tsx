@@ -343,13 +343,16 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
               : {
                   display: running || starting ? "block" : "none",
                   position: "relative",
+                  // As wide as the picture, so the hand dots stay on it when its height is capped.
+                  width: "fit-content",
+                  margin: "0 auto",
                   borderRadius: "6px",
                   overflow: "hidden",
                   transform: "scaleX(-1)",
                 }
           }
         >
-          <video ref={videoRef} autoPlay muted playsInline style={{ display: "block", width: "100%" }} />
+          <video ref={videoRef} autoPlay muted playsInline style={{ display: "block", maxWidth: "100%", maxHeight: "30vh" }} />
           {running && !videoHidden && <HandDots session={session} />}
         </div>
 

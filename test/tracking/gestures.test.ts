@@ -376,3 +376,30 @@ test('letting go takes back the last drift of a shift', () => {
   for (let t = 1166; t <= 1700; t += 33) step([open({ x: 0.11 }), open({ x: 0.41 })], t);
   close(shifted, settled);
 });
+
+// A pinch shaking by the same amount every frame: how much does the model turn back and forth?
+function shake(at) {
+  const manipulator = grab({ x: at });
+  let turned = 0;
+  for (let i = 0; i < 20; i++) {
+    const move = manipulator.update([pinched({ x: at - (i % 2) * 0.012 })], 333 + i * 33, picture);
+    turned += Math.abs(move.yaw);
+  }
+  return turned;
+}
+
+test('a hand partly out of the picture is steadied', () => {
+  // At x 0.995 the thumb is past the edge of the picture; at 0.5 the whole hand is in view.
+  assert.ok(shake(0.995) < 0.7 * shake(0.5), `edge ${shake(0.995)}, middle ${shake(0.5)}`);
+});
+
+test('the gripping hand running out of the picture is reported', () => {
+  assert.equal(grab({ x: 0.5 }).clipped, false);
+  assert.equal(grab({ x: 0.995 }).clipped, true);
+});
+
+test('a resting hand at the edge does not count while another has hold', () => {
+  const manipulator = grab({ x: 0.5 });
+  manipulator.update([pinched({ x: 0.5 }), open({ x: 0.995, y: 0.9 })], 333, picture);
+  assert.equal(manipulator.clipped, false);
+});

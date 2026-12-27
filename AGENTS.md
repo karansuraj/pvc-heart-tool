@@ -83,6 +83,8 @@ Turned on from the camera button in the viewer toolbar. Video is processed in th
 - Shadows are drawn once, by `StaticShadows.tsx`, not every frame (the model is ~700K triangles and redrawing them made tracking stall). If something that casts a shadow starts moving, make it redraw.
 - `useFrame` order: OrbitControls (-1), CameraController (-0.5), TrackingRig (-0.25), everything else (0).
 
+**Close to the camera:** distance itself is not the problem (in recordings, a close hand fully in view read steadier than one at arm's length); hands leaving the picture is. Clipped hands are followed more gently and, after 0.5 s, the direction line asks the user to move back.
+
 **Known limitation (labelled Beta in the UI):** with another person in view their hands can be tracked as yours, since the tracker takes any two hands (`numHands: 2`). Seen in real use; to be handled in a later version.
 
 **State:** checked with a simulated camera and hands. Gesture thresholds come from one person's hand seen from a laptop beside the screen. Not yet ready for site learners (no onboarding, not tested across people or cameras).

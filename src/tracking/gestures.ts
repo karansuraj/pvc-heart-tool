@@ -18,6 +18,10 @@ const HANDOFF_MS = 300;
 // Hands drift as they start to let go of a zoom, so this much of it is taken back.
 const REWIND_MS = 150;
 const TYPICAL_PALM = 0.1; // wrist to knuckle, in picture widths, at arm's length
+// A hand partly out of the picture is read 2 to 3 times more shakily (measured on recordings),
+// so only this share of each new position is taken from it.
+const CLIPPED_FOLLOW = 0.5;
+const EDGE = 0.005; // of the picture: a point this close to the border, or past it, is cut off
 // Two hands either move together (their midpoint travels) or zoom and steer (the line between
 // them changes). Recent movement decides how much of each to pass on, blending from one to the
 // other. These are how far (picture widths, within the window) either must go to take over.
@@ -38,6 +42,8 @@ export interface HandMeasure {
   knuckle: Point;
   palm: number;
   wrist: Point;
+  /** Part of the hand is outside the camera's picture. */
+  clipped: boolean;
 }
 
 /**
@@ -82,6 +88,7 @@ export function measureHand(landmarks: Vec3[], { width, height }: Picture): Hand
     // Apparent size, which shrinks as the hand gets farther from the camera.
     palm: Math.hypot(knuckle.x - wrist.x, ((knuckle.y - wrist.y) * height) / width),
     wrist: { x: wrist.x, y: wrist.y },
+    clipped: landmarks.some(({ x, y }) => x < EDGE || x > 1 - EDGE || y < EDGE || y > 1 - EDGE),
   };
 }
 
@@ -139,11 +146,14 @@ interface Drag {
 interface Slot {
   clutch: PinchClutch;
   wrist: Point | null;
+  knuckle: Point | null;
 }
 
 // Turns the hands seen in each camera frame into model movements.
 export class Manipulator {
-  private slots: Slot[] = [0, 1].map(() => ({ clutch: new PinchClutch(), wrist: null }));
+  /** A hand that has hold (or, with no grip, the raised hand) is partly out of the picture. */
+  clipped = false;
+  private slots: Slot[] = [0, 1].map(() => ({ clutch: new PinchClutch(), wrist: null, knuckle: null }));
   private drag: Drag | null = null; // one-handed grip
   private pair: Point[] | null = null; // where the two gripping hands were last frame
   private bothAt = -Infinity; // when two hands last had hold
@@ -158,11 +168,22 @@ export class Manipulator {
     const raised = assigned.filter((h) => h !== null).sort((a, b) => a.wrist.y - b.wrist.y)[0];
     this.slots.forEach((slot, i) => {
       const hand = assigned[i];
-      if (hand) slot.wrist = hand.wrist;
+      if (hand) {
+        slot.wrist = hand.wrist;
+        const last = slot.knuckle;
+        if (hand.clipped && last) {
+          hand.knuckle = {
+            x: last.x + (hand.knuckle.x - last.x) * CLIPPED_FOLLOW,
+            y: last.y + (hand.knuckle.y - last.y) * CLIPPED_FOLLOW,
+          };
+        }
+      }
+      slot.knuckle = hand?.knuckle ?? null;
       slot.clutch.update(hand, timeMs, keyHeld && hand !== null && hand === raised);
     });
     const holding = [0, 1].filter((i) => this.slots[i].clutch.engaged);
     const aspect = size.height / size.width;
+    this.clipped = holding.length ? holding.some((i) => assigned[i]?.clipped) : Boolean(raised?.clipped);
 
     if (holding.length === 2) {
       this.bothAt = timeMs;

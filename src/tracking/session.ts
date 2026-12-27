@@ -65,6 +65,7 @@ export class TrackingSession {
   keyHeld = false;
   /** The hands in the latest camera picture, for the preview. Changes 30 times a second, so it is not state. */
   hands: Vec3[][] = [];
+  private clippedSince: number | null = null;
 
   private deps: SessionDependencies;
   private listeners = new Set<() => void>();
@@ -134,6 +135,7 @@ export class TrackingSession {
     this.keyHeld = false;
     this.hands = [];
     this.manipulator = new Manipulator();
+    this.clippedSince = null;
     this.resetHead();
     this.set({ running: false, starting: false, status: '', warning: '', grab: '', held: false });
   }
@@ -141,6 +143,7 @@ export class TrackingSession {
   async setMode(mode: Mode) {
     const tracker = this.tracker;
     this.manipulator = new Manipulator();
+    this.clippedSince = null;
     this.keyHeld = false;
     this.hands = [];
     // Head tracking and hand control take turns. The rest position survives the switch.
@@ -314,9 +317,13 @@ export class TrackingSession {
 
   private moveModel(hands: Vec3[][], timeSeconds: number, size: { width: number; height: number }) {
     const move = this.manipulator.update(hands, timeSeconds * 1000, size, { keyHeld: this.keyHeld });
+    // Only once it has lasted: a hand clipping the edge in passing needs no advice.
+    this.clippedSince = this.manipulator.clipped ? this.clippedSince ?? timeSeconds : null;
+    const clipped = this.clippedSince !== null && timeSeconds - this.clippedSince >= 0.5;
     this.set({
       held: move.grabbed > 0,
-      grab: move.grabbed === 2 ? 'Both hands: pull apart, steer, or move together'
+      grab: clipped ? 'A hand is partly out of view: move back or toward the middle'
+        : move.grabbed === 2 ? 'Both hands: pull apart, steer, or move together'
         : move.grabbed ? 'Grabbed: drag to turn'
         : hands.length ? 'Open your hand, then pinch to grab' : 'Show a hand to the camera',
     });

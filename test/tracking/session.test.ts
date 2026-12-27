@@ -204,3 +204,18 @@ test('the latest hand points are kept for the preview, and dropped when tracking
   session.stop();
   assert.deepEqual(session.hands, []);
 });
+
+test('a hand that stays partly out of view is asked to move back, a brief one is not', async () => {
+  const { session, run } = setup();
+  await session.start(video);
+  run(1, showing(0.5, 1));
+
+  run(0.2, showing(0.999, 1));
+  assert.doesNotMatch(session.getState().grab, /move back/i);
+
+  run(1, showing(0.999, 1));
+  assert.match(session.getState().grab, /out of view.*move back/i);
+
+  run(0.2, showing(0.5, 1));
+  assert.doesNotMatch(session.getState().grab, /move back/i);
+});

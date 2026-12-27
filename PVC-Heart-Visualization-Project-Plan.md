@@ -446,8 +446,8 @@ Workstreams A, B, and C come together when the validated clinical content and so
 
 ## Optional Hand Control (with head tracking as an extra)
 
-**Phase A — our own demos (built, on branch `feature/head-hand-tracking`):**
-- Camera button in the viewer toolbar; off by default, tracking code loads only when used.
+**Phase A — our own demos (built):**
+- Camera button in the viewer toolbar; off by default, the tracking library and models load only when used.
 - Hand control starts by default; head tracking is a secondary choice. A card with the current direction shows whenever the camera is on; video, gesture list and options can be hidden. Labelled Beta.
 - Hand mode (pinch to turn, two hands to zoom, roll, or move together to shift the heart) and head mode (look around the heart).
 - Manual calibration panel for head mode, for a webcam that is off to the side or on another screen.

@@ -329,7 +329,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
               Beta: keep other people out of view, or their hands may be picked up as yours.
             </p>
             <div style={row}>
-              <button style={button} disabled={starting} onClick={() => start()} data-tip="Your browser will ask first">
+              <button style={button} disabled={starting} onClick={() => start()} data-tip="Your browser may ask for permission">
                 {starting ? "Starting…" : "Start camera"}
               </button>
             </div>
@@ -457,7 +457,7 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
             {number("hfovDeg", "Camera width of view (°)")}
             {number("ipdCm", "Eye spacing (cm)", 0.1)}
             <div style={row}>
-              <button style={button} onClick={() => session.resetSettings()} data-tip="Forget this screen's calibration">
+              <button style={button} onClick={() => session.resetSettings()} data-tip="Reset this screen's distances and angles">
                 Reset this screen
               </button>
             </div>

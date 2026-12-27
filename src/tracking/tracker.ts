@@ -79,14 +79,17 @@ export function frameGate(video: HTMLVideoElement) {
   };
 }
 
-function stopCamera(video: HTMLVideoElement) {
-  const stream = video.srcObject as MediaStream | null;
-  stream?.getTracks().forEach((track) => track.stop());
-  video.srcObject = null;
+// Each start stops only the stream it opened: an earlier start can still be waiting at the
+// permission prompt while a later one runs.
+function stopCamera(video: HTMLVideoElement, stream: MediaStream) {
+  stream.getTracks().forEach((track) => track.stop());
+  if (video.srcObject === stream) video.srcObject = null;
 }
 
+let latestStart = 0;
+
 export async function startTracker(video: HTMLVideoElement, deviceId?: string): Promise<Tracker> {
-  stopCamera(video);
+  const start = ++latestStart;
   const stream = await navigator.mediaDevices.getUserMedia({
     video: {
       width: { ideal: 1280 },
@@ -94,11 +97,15 @@ export async function startTracker(video: HTMLVideoElement, deviceId?: string): 
       ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
     },
   });
+  if (start !== latestStart) {
+    stopCamera(video, stream);
+    throw new Error('Replaced by a newer start');
+  }
   try {
     video.srcObject = stream;
     await video.play();
   } catch (error) {
-    stopCamera(video);
+    stopCamera(video, stream);
     throw error;
   }
   const isNewFrame = frameGate(video);
@@ -136,7 +143,7 @@ export async function startTracker(video: HTMLVideoElement, deviceId?: string): 
     },
 
     stop() {
-      stopCamera(video);
+      stopCamera(video, stream);
     },
   };
 }

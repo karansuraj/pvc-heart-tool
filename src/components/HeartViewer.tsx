@@ -13,6 +13,7 @@ import { StaticShadows } from "./StaticShadows";
 import { TrackingRig } from "./TrackingRig";
 import { TrackingPanel } from "./TrackingPanel";
 import { useTracking } from "./useTracking";
+import { useMediaQuery } from "./useMediaQuery";
 import { noHandMotion } from "../tracking/view.ts";
 import { pvcOrigins } from "../data/pvcOrigins";
 import { getModelConfig, activeModelId as defaultModelId } from "../data/modelConfigs";
@@ -26,6 +27,8 @@ interface HeartViewerProps {
   mappedPositions?: Record<string, [number, number, number] | null>;
   pendingPosition?: [number, number, number] | null;
   modelId?: string;
+  /** Narrow screens: toolbar and hand control sit below the heart instead of over it. */
+  stacked?: boolean;
 }
 
 export function HeartViewer({
@@ -37,6 +40,7 @@ export function HeartViewer({
   mappedPositions,
   pendingPosition,
   modelId,
+  stacked = false,
 }: HeartViewerProps) {
   const cameraRef = useRef<CameraControllerHandle>(null);
   const [autoRotate, setAutoRotate] = useState(false);
@@ -99,129 +103,219 @@ export function HeartViewer({
   );
 
   const { brightness, envMapIntensity, exposure } = visualSettings;
+  const touch = useMediaQuery("(pointer: coarse)");
 
   return (
-    <div style={{ width: "100%", height: "100%", background: "#0a0a1a", position: "relative" }}>
-      <Canvas
-        camera={{ position: [0, 1, 4], fov: 45 }}
-        shadows
-        gl={{ toneMapping: 3, toneMappingExposure: exposure }}
-        style={{ width: "100%", height: "100%" }}
+    <div
+      style={{
+        width: "100%",
+        ...(stacked ? { minHeight: 0 } : { height: "100%" }),
+        display: "flex",
+        flexDirection: "column",
+        background: "#0a0a1a",
+        position: "relative",
+      }}
+    >
+      {/* The heart and what is drawn over it. Stacked, it gives up height to the hand-control card. */}
+      <div
+        style={{
+          position: "relative",
+          ...(stacked ? { flex: "0 1000 48dvh", minHeight: "28dvh" } : { flex: 1, minHeight: 0 }),
+        }}
       >
-        {/* Lighting */}
-        <ambientLight intensity={0.15 * brightness} />
-        <directionalLight
-          position={[5, 5, 5]}
-          intensity={0.35 * brightness}
-          castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
-        />
-        <directionalLight position={[-3, 3, -3]} intensity={0.15 * brightness} />
-        <pointLight position={[0, 2, 0]} intensity={0.1 * brightness} color="#ff8888" />
+        <Canvas
+          camera={{ position: [0, 1, 4], fov: 45 }}
+          shadows
+          gl={{ toneMapping: 3, toneMappingExposure: exposure }}
+          style={{ width: "100%", height: "100%" }}
+        >
+          {/* Lighting */}
+          <ambientLight intensity={0.15 * brightness} />
+          <directionalLight
+            position={[5, 5, 5]}
+            intensity={0.35 * brightness}
+            castShadow
+            shadow-mapSize-width={1024}
+            shadow-mapSize-height={1024}
+          />
+          <directionalLight position={[-3, 3, -3]} intensity={0.15 * brightness} />
+          <pointLight position={[0, 2, 0]} intensity={0.1 * brightness} color="#ff8888" />
 
-        {/* Environment for reflections */}
-        <Environment preset="studio" environmentIntensity={envMapIntensity * brightness} />
+          {/* Environment for reflections */}
+          <Environment preset="studio" environmentIntensity={envMapIntensity * brightness} />
 
-        {/* Heart model */}
-        <HeartModel
-          modelId={currentModelId}
-          onCentered={handleCentered}
-          onSurfaceClick={handleModelClick}
-          visualSettings={visualSettings}
-        />
+          {/* Heart model */}
+          <HeartModel
+            modelId={currentModelId}
+            onCentered={handleCentered}
+            onSurfaceClick={handleModelClick}
+            visualSettings={visualSettings}
+          />
 
-        {/* PVC origin hotspots — use config positions, fall back to pvcOrigins defaults */}
-        {!mappingMode &&
-          (() => {
-            const positions = getModelConfig(currentModelId)?.hotspotPositions ?? {};
-            return pvcOrigins.map((origin) => {
-              const pos = positions[origin.id];
-              if (!pos) return null; // Skip origins not mapped for this model
-              return (
-                <Hotspot
-                  key={`${currentModelId}-${origin.id}`}
-                  origin={{ ...origin, hotspotPosition: pos }}
-                  isSelected={selectedId === origin.id}
-                  onClick={onSelectRegion}
-                  onHover={onHoverRegion}
-                />
-              );
-            });
-          })()}
-
-        {/* Mapping mode: surface pointer tracker, markers, pending click */}
-        {mappingMode && (
-          <>
-            <SurfacePointer onHoverPosition={setHoverPosition} />
-
-            {/* Assigned mapping markers — use origin's color, always on top */}
-            {mappedPositions &&
-              Object.entries(mappedPositions).map(([id, pos]) => {
-                if (!pos) return null;
-                const origin = pvcOrigins.find((o) => o.id === id);
-                const color = origin?.hotspotColor ?? "#44cc88";
+          {/* PVC origin hotspots — use config positions, fall back to pvcOrigins defaults */}
+          {!mappingMode &&
+            (() => {
+              const positions = getModelConfig(currentModelId)?.hotspotPositions ?? {};
+              return pvcOrigins.map((origin) => {
+                const pos = positions[origin.id];
+                if (!pos) return null; // Skip origins not mapped for this model
                 return (
-                  <group key={id} position={pos} raycast={() => null}>
-                    {/* Outer glow ring */}
-                    <mesh raycast={() => null}>
-                      <sphereGeometry args={[0.05, 16, 16]} />
-                      <meshBasicMaterial
-                        color={color}
-                        transparent
-                        opacity={0.3}
-                        depthTest={false}
-                      />
-                    </mesh>
-                    {/* Inner solid dot */}
-                    <mesh raycast={() => null}>
-                      <sphereGeometry args={[0.025, 12, 12]} />
-                      <meshBasicMaterial
-                        color={color}
-                        depthTest={false}
-                      />
-                    </mesh>
-                  </group>
+                  <Hotspot
+                    key={`${currentModelId}-${origin.id}`}
+                    origin={{ ...origin, hotspotPosition: pos }}
+                    isSelected={selectedId === origin.id}
+                    onClick={onSelectRegion}
+                    onHover={onHoverRegion}
+                  />
                 );
-              })}
+              });
+            })()}
 
-            {/* Pending click marker (orange) — large, always on top */}
-            {pendingPosition && (
-              <group position={pendingPosition} raycast={() => null}>
-                {/* Outer pulse ring */}
-                <mesh raycast={() => null}>
-                  <ringGeometry args={[0.06, 0.09, 32]} />
-                  <meshBasicMaterial
-                    color="#ffaa22"
-                    transparent
-                    opacity={0.6}
-                    depthTest={false}
-                    side={2}
-                  />
-                </mesh>
-                {/* Inner solid dot */}
-                <mesh raycast={() => null}>
-                  <sphereGeometry args={[0.04, 16, 16]} />
-                  <meshBasicMaterial
-                    color="#ffaa22"
-                    depthTest={false}
-                  />
-                </mesh>
-              </group>
-            )}
-          </>
+          {/* Mapping mode: surface pointer tracker, markers, pending click */}
+          {mappingMode && (
+            <>
+              <SurfacePointer onHoverPosition={setHoverPosition} />
+
+              {/* Assigned mapping markers — use origin's color, always on top */}
+              {mappedPositions &&
+                Object.entries(mappedPositions).map(([id, pos]) => {
+                  if (!pos) return null;
+                  const origin = pvcOrigins.find((o) => o.id === id);
+                  const color = origin?.hotspotColor ?? "#44cc88";
+                  return (
+                    <group key={id} position={pos} raycast={() => null}>
+                      {/* Outer glow ring */}
+                      <mesh raycast={() => null}>
+                        <sphereGeometry args={[0.05, 16, 16]} />
+                        <meshBasicMaterial
+                          color={color}
+                          transparent
+                          opacity={0.3}
+                          depthTest={false}
+                        />
+                      </mesh>
+                      {/* Inner solid dot */}
+                      <mesh raycast={() => null}>
+                        <sphereGeometry args={[0.025, 12, 12]} />
+                        <meshBasicMaterial
+                          color={color}
+                          depthTest={false}
+                        />
+                      </mesh>
+                    </group>
+                  );
+                })}
+
+              {/* Pending click marker (orange) — large, always on top */}
+              {pendingPosition && (
+                <group position={pendingPosition} raycast={() => null}>
+                  {/* Outer pulse ring */}
+                  <mesh raycast={() => null}>
+                    <ringGeometry args={[0.06, 0.09, 32]} />
+                    <meshBasicMaterial
+                      color="#ffaa22"
+                      transparent
+                      opacity={0.6}
+                      depthTest={false}
+                      side={2}
+                    />
+                  </mesh>
+                  {/* Inner solid dot */}
+                  <mesh raycast={() => null}>
+                    <sphereGeometry args={[0.04, 16, 16]} />
+                    <meshBasicMaterial
+                      color="#ffaa22"
+                      depthTest={false}
+                    />
+                  </mesh>
+                </group>
+              )}
+            </>
+          )}
+
+          {/* Shadows, drawn only when they change */}
+          <StaticShadows loaded={modelLoaded} settings={visualSettings} />
+
+          {/* Camera controls */}
+          <CameraController ref={cameraRef} autoRotate={autoRotate} orbitTarget={modelCenter} />
+          <TrackingRig session={session} cameraRef={cameraRef} motionRef={motionRef} />
+        </Canvas>
+
+        {/* Settings panel */}
+        {settingsOpen && (
+          <VisualSettingsPanel
+            settings={visualSettings}
+            onChange={setVisualSettings}
+            onClose={() => setSettingsOpen(false)}
+          />
         )}
 
-        {/* Shadows, drawn only when they change */}
-        <StaticShadows loaded={modelLoaded} settings={visualSettings} />
+        {/* Model selector disabled — single model (Interior Heart High Detail) per EP physician guidance */}
 
-        {/* Camera controls */}
-        <CameraController ref={cameraRef} autoRotate={autoRotate} orbitTarget={modelCenter} />
-        <TrackingRig session={session} cameraRef={cameraRef} motionRef={motionRef} />
-      </Canvas>
+        {/* Mode indicator */}
+        {mappingMode && (
+          <div
+            style={{
+              position: "absolute",
+              top: "12px",
+              left: "50%",
+              transform: "translateX(-50%)",
+              background: "rgba(68, 136, 255, 0.9)",
+              color: "#fff",
+              padding: "6px 16px",
+              borderRadius: "6px",
+              fontSize: "12px",
+              fontWeight: 600,
+              pointerEvents: "none",
+              zIndex: 10,
+            }}
+          >
+            MAPPING MODE — Click on heart to place marker
+          </div>
+        )}
 
-      {/* Overlay toolbar */}
+        {/* Coordinate readout — bottom left, mapping mode only */}
+        {mappingMode && hoverPosition && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: "28px",
+              left: "12px",
+              fontSize: "11px",
+              fontFamily: "monospace",
+              color: "rgba(255,255,255,0.5)",
+              pointerEvents: "none",
+              zIndex: 10,
+            }}
+          >
+            [{hoverPosition.map((n) => n.toFixed(3)).join(", ")}]
+          </div>
+        )}
+
+        {/* Keyboard hint */}
+        <div
+          style={{
+            position: "absolute",
+            bottom: "8px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            fontSize: "10px",
+            color: "rgba(255,255,255,0.35)",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {touch
+            ? "Drag to rotate · Pinch to zoom · Two fingers to pan"
+            : stacked
+              ? "Drag to rotate · Scroll to zoom · Right-click to pan"
+              : "Drag to rotate · Scroll to zoom · Right-click to pan · Middle-click to pan"}
+        </div>
+      </div>
+
+      {/* Toolbar: over the heart, or a row under it when stacked */}
       <ViewerControls
+        horizontal={stacked}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onResetView={handleResetView}
@@ -239,79 +333,13 @@ export function HeartViewer({
 
       {/* Head and hand tracking panel */}
       <TrackingPanel
+        stacked={stacked}
         session={session}
         state={tracking}
         open={trackingOpen}
         onOpen={() => setTrackingOpen(true)}
         onClose={() => setTrackingOpen(false)}
       />
-
-      {/* Settings panel */}
-      {settingsOpen && (
-        <VisualSettingsPanel
-          settings={visualSettings}
-          onChange={setVisualSettings}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-
-      {/* Model selector disabled — single model (Interior Heart High Detail) per EP physician guidance */}
-
-      {/* Mode indicator */}
-      {mappingMode && (
-        <div
-          style={{
-            position: "absolute",
-            top: "12px",
-            left: "50%",
-            transform: "translateX(-50%)",
-            background: "rgba(68, 136, 255, 0.9)",
-            color: "#fff",
-            padding: "6px 16px",
-            borderRadius: "6px",
-            fontSize: "12px",
-            fontWeight: 600,
-            pointerEvents: "none",
-            zIndex: 10,
-          }}
-        >
-          MAPPING MODE — Click on heart to place marker
-        </div>
-      )}
-
-      {/* Coordinate readout — bottom left, mapping mode only */}
-      {mappingMode && hoverPosition && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: "28px",
-            left: "12px",
-            fontSize: "11px",
-            fontFamily: "monospace",
-            color: "rgba(255,255,255,0.5)",
-            pointerEvents: "none",
-            zIndex: 10,
-          }}
-        >
-          [{hoverPosition.map((n) => n.toFixed(3)).join(", ")}]
-        </div>
-      )}
-
-      {/* Keyboard hint */}
-      <div
-        style={{
-          position: "absolute",
-          bottom: "8px",
-          left: "50%",
-          transform: "translateX(-50%)",
-          fontSize: "10px",
-          color: "rgba(255,255,255,0.35)",
-          pointerEvents: "none",
-          whiteSpace: "nowrap",
-        }}
-      >
-        Drag to rotate · Scroll to zoom · Right-click to pan · Middle-click to pan
-      </div>
     </div>
   );
 }

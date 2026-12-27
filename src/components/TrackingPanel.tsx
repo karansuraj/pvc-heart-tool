@@ -9,6 +9,8 @@ interface Props {
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
+  /** Narrow screens: a block under the heart, so nothing covers it. */
+  stacked?: boolean;
 }
 
 const button: React.CSSProperties = {
@@ -176,7 +178,7 @@ function HandDots({ session }: { session: TrackingSession }) {
   );
 }
 
-export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) {
+export function TrackingPanel({ session, state, open, onOpen, onClose, stacked = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const countdownTimer = useRef<number | undefined>(undefined);
   const [countdown, setCountdown] = useState(0);
@@ -277,23 +279,37 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
   return (
     <>
       {state.warning && (
-        <div role="status" style={{ ...badge, top: "12px", background: "rgba(90,62,8,0.92)", color: "#ffe3a3" }}>
+        <div
+          role="status"
+          style={{
+            ...badge,
+            top: "12px",
+            background: "rgba(90,62,8,0.92)",
+            color: "#ffe3a3",
+            ...(stacked ? { whiteSpace: "normal", width: "max-content", maxWidth: "calc(100% - 16px)" } : {}),
+          }}
+        >
           {state.warning}
         </div>
       )}
       {/* Hidden rather than removed when not in use, so the video element is always there to start */}
       <div
         style={{
-          position: "absolute",
-          left: "60px",
-          bottom: "48px",
-          width: "265px",
-          maxHeight: "calc(100% - 72px)",
+          // Stacked, it takes its own space under the heart and scrolls when there isn't enough.
+          ...(stacked
+            ? { position: "relative", flex: "0 1 auto", minHeight: 0, maxHeight: "40dvh", width: "100%" }
+            : {
+                position: "absolute",
+                left: "60px",
+                bottom: "48px",
+                width: "265px",
+                maxHeight: "calc(100% - 72px)",
+                borderRadius: "10px",
+              }),
           overflowY: "auto",
           display: visible ? "block" : "none",
           background: "rgba(20, 20, 35, 0.95)",
           border: `1px solid ${state.held ? "#4ade80" : "rgba(255,255,255,0.12)"}`,
-          borderRadius: "10px",
           padding: "10px",
           zIndex: 60,
           color: "#fff",
@@ -366,7 +382,13 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
                 }
           }
         >
-          <video ref={videoRef} autoPlay muted playsInline style={{ display: "block", maxWidth: "100%", maxHeight: "30vh" }} />
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            style={{ display: "block", maxWidth: "100%", maxHeight: stacked ? "11dvh" : "30vh" }}
+          />
           {running && !videoHidden && <HandDots session={session} />}
         </div>
 

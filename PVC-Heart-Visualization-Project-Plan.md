@@ -444,4 +444,22 @@ Workstreams A, B, and C come together when the validated clinical content and so
 
 ---
 
+## Optional Hand Control (with head tracking as an extra)
+
+**Phase A — our own demos (built, on branch `feature/head-hand-tracking`):**
+- Camera button in the viewer toolbar; off by default, tracking code loads only when used.
+- Hand control starts by default; head tracking is a secondary choice. A preview window, or a "Camera on" tag once hidden, shows whenever the camera is on.
+- Hand mode (pinch to turn, two hands to zoom, roll, or move together to shift the heart) and head mode (look around the heart).
+- Manual calibration panel for head mode, for a webcam that is off to the side or on another screen.
+- One hand never rolls the heart; shadows are drawn once, which cut the triangles drawn per frame to a quarter. Tracking still hitches the picture about 30 times a second.
+- [ ] Try it live with a real camera on each monitor.
+
+**Phase B — site learners (not started):**
+- [ ] Simple first-run guidance instead of the calibration form
+- [ ] Test across several people, hands, lighting and webcams
+- [ ] Decide on self-hosting the tracking models instead of loading from third-party servers
+- [ ] Privacy note on the site; EP physician input on whether it helps teaching
+
+---
+
 *This plan is a living document. Update as the project evolves.*

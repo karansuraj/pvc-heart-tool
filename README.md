@@ -25,6 +25,8 @@ src/
 │   ├── ViewerControls.tsx           # Toolbar: zoom, rotate, brightness slider
 │   ├── Hotspot.tsx                  # Clickable PVC origin markers on heart surface
 │   ├── MappingPanel.tsx             # Interactive hotspot position mapping tool
+│   ├── TrackingPanel.tsx            # Optional hand control / head tracking window
+│   ├── TrackingRig.tsx              # Applies tracking to the 3D view
 │   ├── ECGPanel.tsx                 # 12-lead ECG display
 │   ├── ClinicalInfoPanel.tsx        # Clinical descriptions, ECG features, references
 │   ├── RegionList.tsx               # Selectable PVC origin list
@@ -33,6 +35,7 @@ src/
 │   ├── pvcOrigins.ts                # Clinical data for all PVC origins (23 entries)
 │   ├── ecgProfiles.ts               # Literature-derived per-lead ECG morphology profiles
 │   └── modelConfigs.ts              # Per-model configs: file, hidden meshes, hotspot positions
+├── tracking/                        # Head and hand tracking logic (tests in test/tracking/)
 public/
 ├── models/
 │   └── university-of-dundee-interior-heart-high-detail.glb  # Active model (11MB, Draco-compressed)
@@ -74,6 +77,12 @@ Maps PVC origin hotspot positions to any heart model — no code changes needed.
 | Auto-rotate | Toolbar toggle (off by default) |
 | Brightness | Vertical slider on toolbar (10%–300%) |
 | Collapse right panel | Chevron button or double-click divider |
+| Hand control (optional, uses camera) | Camera button on the toolbar |
+| Turn heart by hand | Pinch and drag (hand mode) |
+| Zoom / roll by hand | Two pinches: pull apart / steer |
+| Shift the heart by hand | Two pinches moved together |
+| Grip without pinching | Hold Space (hand mode) |
+| Switch to head tracking (extra) and back | G |
 
 ## Tech Stack
 

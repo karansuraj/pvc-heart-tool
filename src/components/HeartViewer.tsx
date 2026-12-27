@@ -1,6 +1,6 @@
 import { useRef, useState, useCallback, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
-import { Environment, ContactShadows } from "@react-three/drei";
+import { Environment } from "@react-three/drei";
 import { HeartModel } from "./HeartModel";
 import { Hotspot } from "./Hotspot";
 import { ViewerControls } from "./ViewerControls";
@@ -9,6 +9,11 @@ import type { VisualSettingsState } from "./VisualSettings";
 import { CameraController } from "./CameraController";
 import type { CameraControllerHandle } from "./CameraController";
 import { SurfacePointer } from "./SurfacePointer";
+import { StaticShadows } from "./StaticShadows";
+import { TrackingRig } from "./TrackingRig";
+import { TrackingPanel } from "./TrackingPanel";
+import { useTracking } from "./useTracking";
+import { noHandMotion } from "../tracking/view.ts";
 import { pvcOrigins } from "../data/pvcOrigins";
 import { getModelConfig, activeModelId as defaultModelId } from "../data/modelConfigs";
 
@@ -44,6 +49,17 @@ export function HeartViewer({
 
   const currentModelId = modelId ?? defaultModelId;
 
+  // Optional head and hand tracking; does nothing until turned on from the toolbar.
+  const { session, state: tracking } = useTracking();
+  const [trackingOpen, setTrackingOpen] = useState(false);
+  const motionRef = useRef(noHandMotion());
+
+  const [modelLoaded, setModelLoaded] = useState(false);
+  const handleCentered = useCallback((center: [number, number, number]) => {
+    setModelCenter(center);
+    setModelLoaded(true);
+  }, []);
+
   // Fly camera to selected hotspot position
   useEffect(() => {
     if (!selectedId || !focusOnSelect || mappingMode) return;
@@ -59,7 +75,11 @@ export function HeartViewer({
 
   const handleZoomIn = useCallback(() => cameraRef.current?.zoomIn(), []);
   const handleZoomOut = useCallback(() => cameraRef.current?.zoomOut(), []);
-  const handleResetView = useCallback(() => cameraRef.current?.resetView(), []);
+  const handleResetView = useCallback(() => {
+    // Level any hand roll too.
+    motionRef.current = noHandMotion();
+    cameraRef.current?.resetView();
+  }, []);
   const handleSaveDefaultView = useCallback(() => cameraRef.current?.saveAsDefault(), []);
   const handleToggleAutoRotate = useCallback(() => {
     setAutoRotate((prev) => {
@@ -106,7 +126,7 @@ export function HeartViewer({
         {/* Heart model */}
         <HeartModel
           modelId={currentModelId}
-          onCentered={setModelCenter}
+          onCentered={handleCentered}
           onSurfaceClick={handleModelClick}
           visualSettings={visualSettings}
         />
@@ -192,16 +212,12 @@ export function HeartViewer({
           </>
         )}
 
-        {/* Ground shadow */}
-        <ContactShadows
-          position={[0, -1.5, 0]}
-          opacity={0.3}
-          scale={5}
-          blur={2}
-        />
+        {/* Shadows, drawn only when they change */}
+        <StaticShadows loaded={modelLoaded} settings={visualSettings} />
 
         {/* Camera controls */}
         <CameraController ref={cameraRef} autoRotate={autoRotate} orbitTarget={modelCenter} />
+        <TrackingRig session={session} cameraRef={cameraRef} motionRef={motionRef} />
       </Canvas>
 
       {/* Overlay toolbar */}
@@ -216,6 +232,18 @@ export function HeartViewer({
         focusOnSelect={focusOnSelect}
         onToggleFocusOnSelect={() => setFocusOnSelect((p) => !p)}
         onSaveDefaultView={handleSaveDefaultView}
+        onToggleTracking={() => setTrackingOpen((p) => !p)}
+        cameraOn={tracking.running}
+        cameraShown={trackingOpen}
+      />
+
+      {/* Head and hand tracking panel */}
+      <TrackingPanel
+        session={session}
+        state={tracking}
+        open={trackingOpen}
+        onOpen={() => setTrackingOpen(true)}
+        onClose={() => setTrackingOpen(false)}
       />
 
       {/* Settings panel */}

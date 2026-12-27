@@ -208,6 +208,15 @@ test('the latest hand points are kept for the preview, and dropped when tracking
   assert.deepEqual(session.hands, []);
 });
 
+test('the direction line says how to get ready, then that a pinch will grab', async () => {
+  const { session, run } = setup();
+  await session.start(video);
+  run(0.1, showing(0.5, 0.45));
+  assert.match(session.getState().grab, /hold up an open hand/i);
+  run(1, showing(0.5, 1));
+  assert.match(session.getState().grab, /ready.*pinch/i);
+});
+
 test('a hand that stays partly out of view is asked to move back, a brief one is not', async () => {
   const { session, run } = setup();
   await session.start(video);

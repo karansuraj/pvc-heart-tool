@@ -107,6 +107,7 @@ function Dot({ held }: { held: boolean }) {
 }
 
 const GESTURES = [
+  ["Start", "hold up an open hand"],
   ["Turn", "pinch and drag"],
   ["Zoom", "two pinches, pull apart"],
   ["Roll", "two pinches, steer"],
@@ -340,7 +341,8 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
               uploaded. The first start downloads the tracking model.
             </p>
             <p style={{ ...note, color: "#ffd98a" }}>
-              Beta: keep other people out of view, or their hands may be picked up as yours.
+              Beta: keep other people out of view. A hand much farther away than yours is ignored, but one about as
+              near can still be picked up.
             </p>
             <div style={row}>
               <button style={button} disabled={starting} onClick={() => start()} data-tip="Your browser may ask for permission">
@@ -412,8 +414,9 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
             </div>
             {mode === "hands" ? (
               <p style={note}>
-                Start from an open hand, then pinch and hold. With two hands, let go with one to carry on turning, or
-                change from shifting to zooming or rolling without letting go. Holding <b>Space</b> grips without a pinch. One hand
+                Hold up an open hand until the card says Ready, then pinch with your index finger out. A fist does not
+                grab, and curling your hand lets go. With two hands, let go with one to carry on turning, or change from
+                shifting to zooming or rolling without letting go. Holding <b>Space</b> grips without a pinch. One hand
                 never rolls the heart. Reset view levels and re-centres it.
               </p>
             ) : (

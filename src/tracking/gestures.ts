@@ -1,11 +1,23 @@
 // Pinch-to-grab hand control. Nothing moves the model unless a pinch has hold of it.
 // One hand turns it freely; two hands zoom and steer, or move it when they travel together.
+// Only deliberate gestures count: a hand must first show itself open, pinch with the index
+// finger out rather than in a fist, and stay the same hand for as long as it has hold.
 import { approach, OneEuroFilter, type Picture, type Vec3 } from './geometry.ts';
 
 const PINCH = 0.3; // thumb-index gap, relative to palm size, that starts a pinch
 const RELEASE = 0.45; // wider than PINCH so a grip does not flicker
 const OPEN = 0.6;
+// A fist also brings thumb and index together, so the index tip must be out from the wrist
+// (in palm lengths). On recordings, deliberate pinches took hold at 1.28 or more and never
+// stayed below 1.05 while held; fists sat at 0.8 to 1.0.
+const POINTING = 1.15; // to take hold
+const CURLED = 1.05; // to keep it
 const ARM_MS = 1000; // an open hand must have been seen this recently
+// A hand new to view, or left idle, must first hold itself open: one stray reading of an
+// open hand is not enough. After that, the quicker rule above covers re-gripping.
+const SHOW_MS = 300;
+const SHOW_GAP_MS = 100; // bad readings this short do not start that wait again
+const TRUST_MS = 5000; // how long after its last grip or showing a hand stays in use
 const HOLD_MS = 150; // and the pinch held this long
 const DROPOUT_MS = 500; // tracking may blink this long without letting go
 const RELEASE_MS = 150; // the fingers must stay open this long to count as letting go
@@ -22,6 +34,13 @@ const TYPICAL_PALM = 0.1; // wrist to knuckle, in picture widths, at arm's lengt
 // so only this share of each new position is taken from it.
 const CLIPPED_FOLLOW = 0.5;
 const EDGE = 0.005; // of the picture: a point this close to the border, or past it, is cut off
+// What counts as the same hand as before. On recordings a hand moved at most 0.11 picture
+// widths and changed apparent size at most 1.5 times from one frame to the next.
+const SAME_PLACE = 0.2;
+const SAME_SIZE = 1.8;
+// A hand much smaller than yours is farther off: someone behind you, or a false detection.
+const SMALL = 0.6;
+const OVERLAP = 0.5; // closer than this (in hand lengths) to a bigger hand is the same hand again
 // Two hands either move together (their midpoint travels) or zoom and steer (the line between
 // them changes). Recent movement decides how much of each to pass on, blending from one to the
 // other. These are how far (picture widths, within the window) either must go to take over.
@@ -38,6 +57,10 @@ export interface Point {
 
 export interface HandMeasure {
   pinchRatio: number;
+  /** Index tip to wrist, in palm lengths. */
+  reach: number;
+  /** Wrist to knuckle in picture widths, counting depth: how big the hand looks. */
+  size: number;
   open: boolean;
   knuckle: Point;
   palm: number;
@@ -82,6 +105,8 @@ export function measureHand(landmarks: Vec3[], { width, height }: Picture): Hand
     .filter(([tip, joint]) => distance(0, tip) > 1.1 * distance(0, joint)).length;
   return {
     pinchRatio,
+    reach: distance(0, 8) / distance(0, 9),
+    size: distance(0, 9) / width,
     open: pinchRatio > OPEN && extended >= 2,
     // Movement follows this: unlike the fingertips, it stays put when the pinch opens.
     knuckle: { x: knuckle.x, y: knuckle.y },
@@ -96,34 +121,50 @@ export class PinchClutch {
   engaged = false;
   byKey = false;
   openAt = -Infinity;
+  openSince = -Infinity; // start of the present spell of being held open
+  trustedAt = -Infinity; // when the hand last had hold, or showed itself for long enough
   pinchAt: number | null = null;
-  openingAt: number | null = null; // set while the fingers are apart but the grip has not yet let go
+  openingAt: number | null = null; // set while the fingers have left the pinch but the grip has not yet let go
   seenAt = -Infinity;
+
+  trusted(timeMs: number) {
+    return timeMs - this.trustedAt <= TRUST_MS;
+  }
 
   update(hand: HandMeasure | null, timeMs: number, keyHeld = false): boolean {
     if (keyHeld && hand) {
       this.seenAt = timeMs;
       this.openingAt = null;
       this.byKey = this.engaged = true;
+      this.trustedAt = timeMs;
       return true;
     }
     if (this.byKey && !keyHeld) return this.release();
     if (!hand) {
-      if (this.engaged && timeMs - this.seenAt <= DROPOUT_MS) return true;
+      if (timeMs - this.seenAt <= DROPOUT_MS) {
+        if (this.engaged) return true;
+      } else {
+        this.openAt = this.trustedAt = -Infinity; // gone: it starts over
+      }
       return this.release();
     }
     this.seenAt = timeMs;
-    if (hand.open) this.openAt = timeMs;
+    if (hand.open) {
+      if (timeMs - this.openAt > SHOW_GAP_MS) this.openSince = timeMs;
+      this.openAt = timeMs;
+      if (timeMs - this.openSince >= SHOW_MS) this.trustedAt = timeMs;
+    }
     if (this.engaged) {
-      if (hand.pinchRatio <= RELEASE) this.openingAt = null;
+      this.trustedAt = timeMs;
+      if (hand.pinchRatio <= RELEASE && hand.reach >= CURLED) this.openingAt = null;
       else this.openingAt ??= timeMs;
       return this.openingAt !== null && timeMs - this.openingAt >= RELEASE_MS ? this.release() : true;
     }
-    if (hand.pinchRatio >= PINCH) {
+    if (hand.pinchRatio >= PINCH || hand.reach < POINTING) {
       this.pinchAt = null;
       return false;
     }
-    if (this.pinchAt === null && timeMs - this.openAt <= ARM_MS) this.pinchAt = timeMs;
+    if (this.pinchAt === null && this.trusted(timeMs) && timeMs - this.openAt <= ARM_MS) this.pinchAt = timeMs;
     this.engaged = this.pinchAt !== null && timeMs - this.pinchAt >= HOLD_MS;
     return this.engaged;
   }
@@ -147,13 +188,21 @@ interface Slot {
   clutch: PinchClutch;
   wrist: Point | null;
   knuckle: Point | null;
+  size: number;
 }
+
+const newSlot = (): Slot => ({ clutch: new PinchClutch(), wrist: null, knuckle: null, size: 0 });
+
+/** What a hand has to do next: none in view, show itself open, pinch, open again, or uncurl. */
+export type Cue = 'none' | 'show' | 'ready' | 'open' | 'fist';
 
 // Turns the hands seen in each camera frame into model movements.
 export class Manipulator {
   /** A hand that has hold (or, with no grip, the raised hand) is partly out of the picture. */
   clipped = false;
-  private slots: Slot[] = [0, 1].map(() => ({ clutch: new PinchClutch(), wrist: null, knuckle: null }));
+  cue: Cue = 'none';
+  private slots: Slot[] = [newSlot(), newSlot()];
+  private owner = { size: 0, at: -Infinity }; // the hand last in use, remembered after it leaves
   private drag: Drag | null = null; // one-handed grip
   private pair: Point[] | null = null; // where the two gripping hands were last frame
   private bothAt = -Infinity; // when two hands last had hold
@@ -163,13 +212,16 @@ export class Manipulator {
 
   // keyHeld grips the raised hand without a pinch.
   update(hands: Vec3[][], timeMs: number, size: Picture, { keyHeld = false } = {}): Move {
-    const assigned = this.assign(hands.map((h) => measureHand(h, size)));
+    const aspect = size.height / size.width;
+    const found = this.distinct(hands.map((h) => measureHand(h, size)), aspect);
+    const assigned = this.assign(found, timeMs, aspect);
     // Only the highest hand: the other is likely the one on the keyboard.
     const raised = assigned.filter((h) => h !== null).sort((a, b) => a.wrist.y - b.wrist.y)[0];
     this.slots.forEach((slot, i) => {
       const hand = assigned[i];
       if (hand) {
         slot.wrist = hand.wrist;
+        slot.size = hand.size;
         const last = slot.knuckle;
         if (hand.clipped && last) {
           hand.knuckle = {
@@ -182,7 +234,8 @@ export class Manipulator {
       slot.clutch.update(hand, timeMs, keyHeld && hand !== null && hand === raised);
     });
     const holding = [0, 1].filter((i) => this.slots[i].clutch.engaged);
-    const aspect = size.height / size.width;
+    this.remember(assigned, timeMs);
+    this.cue = this.nextStep(assigned, timeMs);
     this.clipped = holding.length ? holding.some((i) => assigned[i]?.clipped) : Boolean(raised?.clipped);
 
     if (holding.length === 2) {
@@ -211,6 +264,11 @@ export class Manipulator {
     if (this.drag?.i !== i) this.drag = { i, raw: null, smooth: null, filters: null, palm: 0 };
     const drag = this.drag;
     if (!hand) return none(1);
+    // A hand curling up is being dropped or rested, not dragged.
+    if (hand.reach < CURLED && !this.slots[i].clutch.byKey) {
+      drag.smooth = drag.filters = null;
+      return none(1);
+    }
 
     const raw = { x: hand.knuckle.x, y: hand.knuckle.y * aspect };
     const jumped = drag.raw !== null && Math.hypot(raw.x - drag.raw.x, raw.y - drag.raw.y) > MAX_STEP;
@@ -289,13 +347,31 @@ export class Manipulator {
     return this.shifting;
   }
 
-  // Keeps each hand with the same clutch from frame to frame, by nearest wrist.
-  private assign(hands: HandMeasure[]): (HandMeasure | null)[] {
+  // The tracker sometimes reports one hand twice, the second time small and on top of the first.
+  private distinct(hands: HandMeasure[], aspect: number): HandMeasure[] {
+    const kept: HandMeasure[] = [];
+    for (const hand of [...hands].sort((a, b) => b.size - a.size)) {
+      const repeat = kept.some((other) => Math.hypot(
+        hand.knuckle.x - other.knuckle.x, (hand.knuckle.y - other.knuckle.y) * aspect,
+      ) < OVERLAP * other.size);
+      if (!repeat) kept.push(hand);
+    }
+    return kept;
+  }
+
+  // Keeps each hand with the same clutch from frame to frame. A clutch, and any grip it has,
+  // goes only to a hand near where its own was and much the same size; anything else starts afresh.
+  private assign(hands: HandMeasure[], timeMs: number, aspect: number): (HandMeasure | null)[] {
     const assigned: (HandMeasure | null)[] = [null, null];
+    // In the last frame, however long ago that was, or out of sight only briefly.
+    const recent = (slot: Slot) =>
+      slot.knuckle !== null || (slot.wrist !== null && timeMs - slot.clutch.seenAt <= DROPOUT_MS);
     const pairs: { i: number; j: number; gap: number }[] = [];
     this.slots.forEach((slot, i) => hands.forEach((hand, j) => {
-      const gap = slot.wrist ? Math.hypot(hand.wrist.x - slot.wrist.x, hand.wrist.y - slot.wrist.y) : 10;
-      pairs.push({ i, j, gap });
+      if (!recent(slot)) return;
+      const gap = Math.hypot(hand.wrist.x - slot.wrist!.x, (hand.wrist.y - slot.wrist!.y) * aspect);
+      const change = Math.max(hand.size / slot.size, slot.size / hand.size);
+      if (gap <= SAME_PLACE && change <= SAME_SIZE) pairs.push({ i, j, gap });
     }));
     const used = new Set<number>();
     for (const { i, j } of pairs.sort((a, b) => a.gap - b.gap)) {
@@ -303,7 +379,31 @@ export class Manipulator {
       assigned[i] = hands[j];
       used.add(j);
     }
-    return assigned;
+    hands.forEach((hand, j) => {
+      if (used.has(j)) return;
+      const i = this.slots.findIndex((slot, k) => !assigned[k] && !recent(slot));
+      if (i < 0) return;
+      this.slots[i] = newSlot();
+      assigned[i] = hand;
+    });
+    // Far smaller than the hand in use: left alone, unless it already has hold. With no hand in use
+    // nothing is ruled out, or one big false detection could keep you from starting.
+    const yours = timeMs - this.owner.at <= TRUST_MS ? this.owner.size : 0;
+    return assigned.map((hand, i) =>
+      hand && (this.slots[i].clutch.engaged || hand.size >= SMALL * yours) ? hand : null);
+  }
+
+  private remember(assigned: (HandMeasure | null)[], timeMs: number) {
+    const sizes = assigned.flatMap((hand, i) => (hand && this.slots[i].clutch.trusted(timeMs) ? [hand.size] : []));
+    if (sizes.length) this.owner = { size: Math.max(...sizes), at: timeMs };
+  }
+
+  private nextStep(assigned: (HandMeasure | null)[], timeMs: number): Cue {
+    const inUse = assigned.flatMap((hand, i) =>
+      (hand && this.slots[i].clutch.trusted(timeMs) ? [{ hand, clutch: this.slots[i].clutch }] : []));
+    if (!inUse.length) return assigned.some((hand) => hand) ? 'show' : 'none';
+    if (inUse.some(({ hand }) => hand.pinchRatio < PINCH && hand.reach < POINTING)) return 'fist';
+    return inUse.some(({ clutch }) => timeMs - clutch.openAt <= ARM_MS) ? 'ready' : 'open';
   }
 }
 

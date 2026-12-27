@@ -395,8 +395,8 @@ export function TrackingPanel({ session, state, open, onOpen, onClose }: Props) 
             </div>
             {mode === "hands" ? (
               <p style={note}>
-                Start from an open hand, then pinch and hold. With two hands, let go with one to carry on turning.
-                After shifting, let go before you zoom or roll. Holding <b>Space</b> grips without a pinch. One hand
+                Start from an open hand, then pinch and hold. With two hands, let go with one to carry on turning, or
+                change from shifting to zooming or rolling without letting go. Holding <b>Space</b> grips without a pinch. One hand
                 never rolls the heart. Reset view levels and re-centres it.
               </p>
             ) : (

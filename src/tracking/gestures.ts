@@ -18,10 +18,13 @@ const HANDOFF_MS = 300;
 // Hands drift as they start to let go of a zoom, so this much of it is taken back.
 const REWIND_MS = 150;
 const TYPICAL_PALM = 0.1; // wrist to knuckle, in picture widths, at arm's length
-// Two hands move the model once their midpoint has travelled this far (picture widths) while
-// the line between them stayed much the same. Zooming or steering changes that line.
-const MOVE_START = 0.04;
-const MOVE_WINDOW_MS = 300;
+// Two hands either move together (their midpoint travels) or zoom and steer (the line between
+// them changes). Recent movement decides how much of each to pass on, blending from one to the
+// other. These are how far (picture widths, within the window) either must go to take over.
+const MOVE_START = 0.02;
+const RESHAPE_START = 0.012;
+const INTENT_WINDOW_MS = 200;
+const BLEND_SECONDS = 0.08;
 const MOVE_GAIN = 1.5; // screen heights per picture width of hand travel
 
 export interface Point {
@@ -145,7 +148,7 @@ export class Manipulator {
   private pair: Point[] | null = null; // where the two gripping hands were last frame
   private bothAt = -Infinity; // when two hands last had hold
   private steered: (Pick<Move, 'roll' | 'zoom' | 'panX' | 'panY'> & { t: number })[] = []; // recent two-handed movement
-  private moving = false; // this two-handed grip is shifting the model
+  private shifting = 0; // share of this two-handed grip's movement that shifts the model, 0 to 1
   private travelled: { t: number; mid: Point; span: Point }[] = [];
 
   // keyHeld grips the raised hand without a pinch.
@@ -167,7 +170,7 @@ export class Manipulator {
     }
     // One or both hands have just let go, or this was never a two-handed grip.
     const undo = this.rewind();
-    this.moving = false;
+    this.shifting = 0;
     this.travelled = [];
     const move = this.single(holding, assigned, timeMs, aspect);
     return { ...move, roll: move.roll + undo.roll, zoom: move.zoom * undo.zoom, panX: undo.panX, panY: undo.panY };
@@ -237,28 +240,32 @@ export class Manipulator {
     const scale = handScale((first!.palm + second!.palm) / 2);
     const now = span(this.pair);
     const then = span(before);
+    const share = this.shiftShare(timeMs, middle(this.pair), now, scale);
     const move = none(2);
-    if (this.moving) {
-      // The picture is unmirrored, and its y runs downward.
-      move.panX = -(middle(this.pair).x - middle(before).x) * scale * MOVE_GAIN + 0;
-      move.panY = -(middle(this.pair).y - middle(before).y) * scale * MOVE_GAIN + 0;
-    } else {
-      move.roll = wrapAngle(Math.atan2(now.y, now.x) - Math.atan2(then.y, then.x)) + 0;
-      move.zoom = Math.hypot(now.x, now.y) / Math.hypot(then.x, then.y);
-      this.moving = this.movedTogether(timeMs, middle(this.pair), now, scale);
-    }
+    // The picture is unmirrored, and its y runs downward.
+    move.panX = -(middle(this.pair).x - middle(before).x) * scale * MOVE_GAIN * share + 0;
+    move.panY = -(middle(this.pair).y - middle(before).y) * scale * MOVE_GAIN * share + 0;
+    move.roll = wrapAngle(Math.atan2(now.y, now.x) - Math.atan2(then.y, then.x)) * (1 - share) + 0;
+    move.zoom = (Math.hypot(now.x, now.y) / Math.hypot(then.x, then.y)) ** (1 - share);
     const { roll, zoom, panX, panY } = move;
     this.steered = [...this.steered.slice(-9), { t: timeMs, roll, zoom, panX, panY }];
     return move;
   }
 
-  private movedTogether(timeMs: number, mid: Point, span: Point, scale: number) {
-    this.travelled = [...this.travelled.filter((s) => timeMs - s.t <= MOVE_WINDOW_MS), { t: timeMs, mid, span }];
+  private shiftShare(timeMs: number, mid: Point, span: Point, scale: number) {
+    const since = this.travelled.at(-1)?.t ?? timeMs;
+    this.travelled = [...this.travelled.filter((s) => timeMs - s.t <= INTENT_WINDOW_MS), { t: timeMs, mid, span }];
     const from = this.travelled[0];
     const travel = Math.hypot(mid.x - from.mid.x, mid.y - from.mid.y);
     const reshaped = Math.hypot(span.x - from.span.x, span.y - from.span.y);
-    // With one hand still and the other moving, the midpoint goes half as far as the line changes.
-    return travel * scale > MOVE_START && travel > 0.75 * reshaped;
+    // With one hand still and the other moving, the midpoint goes half as far as the line changes
+    // (0.33 of the total), which must count as zooming or steering.
+    const together = travel / (travel + reshaped || 1);
+    const wanted = Math.max(0, Math.min(1, (together - 0.4) / 0.25));
+    // Hands that are nearly still say nothing new, so the last answer stands.
+    const enough = wanted > this.shifting ? travel * scale > MOVE_START : reshaped * scale > RESHAPE_START;
+    if (enough) this.shifting = approach(this.shifting, wanted, (timeMs - since) / 1000, BLEND_SECONDS);
+    return this.shifting;
   }
 
   // Keeps each hand with the same clutch from frame to frame, by nearest wrist.

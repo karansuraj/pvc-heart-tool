@@ -299,12 +299,58 @@ test('zooming or steering with one hand staying still does not shift the model',
   assert.equal(steered.panY, 0);
 });
 
-test('once a grip is shifting the model, uneven hands do not zoom or roll it', () => {
+// Each frame's movement while two pinches go through the given positions.
+function framesThrough(manipulator, places, from) {
+  return places.map(([first, second], i) =>
+    manipulator.update([pinched(first), pinched(second)], from + i * 33, picture));
+}
+const apartFrom = (x, frames = 15) => path(frames, (k) => [{ x: x[0] - 0.15 * k }, { x: x[1] + 0.15 * k }]);
+
+test('after shifting, pulling apart zooms without letting go first', () => {
+  const manipulator = both();
+  steerThrough(manipulator, together(-0.15, 0));
+  const zoomed = steerThrough(manipulator, apartFrom([0.2, 0.5]), 729);
+  assert.ok(zoomed.zoom > 1.4, `zoom ${zoomed.zoom}`);
+  assert.ok(Math.abs(zoomed.panX) < 0.02, `pan ${zoomed.panX}`);
+});
+
+test('after zooming, moving together shifts without letting go first', () => {
+  const manipulator = both();
+  steerThrough(manipulator, apartFrom([0.35, 0.65]));
+  const shifted = steerThrough(
+    manipulator, path(15, (k) => [{ x: 0.2 - 0.15 * k }, { x: 0.8 - 0.15 * k }]), 828);
+  assert.ok(shifted.panX > 0.12, `pan ${shifted.panX}`);
+  assert.ok(Math.abs(shifted.zoom - 1) < 0.02, `zoom ${shifted.zoom}`);
+});
+
+test('a shift eases in rather than switching on', () => {
+  const manipulator = both();
+  steerThrough(manipulator, apartFrom([0.35, 0.65]));
+  const pans = framesThrough(
+    manipulator, path(15, (k) => [{ x: 0.2 - 0.15 * k }, { x: 0.8 - 0.15 * k }]), 828).map((m) => m.panX);
+  const full = pans.at(-1);
+  assert.ok(pans[0] < 0.2 * full, `starts at ${pans[0]} of ${full}`);
+  pans.slice(1).forEach((pan, i) => assert.ok(pan - pans[i] < 0.4 * full, `jumps: ${pans.join(', ')}`));
+});
+
+test('one uneven frame while shifting barely zooms or rolls', () => {
   const manipulator = both();
   steerThrough(manipulator, together(-0.2, 0));
-  const wobble = steerThrough(manipulator, [[{ x: 0.13, y: 0.48 }, { x: 0.47, y: 0.52 }]], 800);
-  close(wobble.zoom, 1);
-  close(wobble.roll, 0);
+  // Taken at face value this frame is a 14% zoom and a 0.12 radian roll; under a tenth gets through.
+  const wobble = steerThrough(manipulator, [[{ x: 0.13, y: 0.48 }, { x: 0.47, y: 0.52 }]], 729);
+  assert.ok(Math.abs(wobble.zoom - 1) < 0.014, `zoom ${wobble.zoom}`);
+  assert.ok(Math.abs(wobble.roll) < 0.012, `roll ${wobble.roll}`);
+});
+
+test('pausing while shifting does not hand the grip back to zoom', () => {
+  const manipulator = both();
+  steerThrough(manipulator, together(-0.2, 0));
+  // Still but for a tracker's jitter, then on the move again.
+  const jitter = path(15, (k) => [{ x: 0.15 + (Math.round(k * 15) % 2) * 0.002 }, { x: 0.45 }]);
+  const still = steerThrough(manipulator, jitter, 729);
+  assert.ok(Math.abs(still.zoom - 1) < 0.005, `zoom ${still.zoom}`);
+  const on = steerThrough(manipulator, path(1, () => [{ x: 0.13 }, { x: 0.43 }]), 1224);
+  assert.ok(on.panX > 0.02, `pan ${on.panX}`);
 });
 
 test('a new two-handed grip starts out not shifting', () => {

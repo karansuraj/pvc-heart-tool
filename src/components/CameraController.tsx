@@ -88,6 +88,8 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
       zoomBy(ratio: number) {
         const controls = controlsRef.current;
         if (!controls) return;
+        // A zoom takes over from a reset still in flight, or the two pull against each other for good.
+        flyTarget.current = null;
         const from = zoomTarget.current ?? camera.position.distanceTo(controls.target);
         zoomTarget.current = THREE.MathUtils.clamp(from / ratio, MIN_HAND_DISTANCE, MAX_DISTANCE);
       },
@@ -100,6 +102,7 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         if (!controls) return;
         const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
         const newDist = Math.max(MIN_DISTANCE, dir.length() - ZOOM_STEP);
+        flyTarget.current = null;
         zoomTarget.current = newDist;
       },
       zoomOut() {
@@ -107,9 +110,11 @@ export const CameraController = forwardRef<CameraControllerHandle, Props>(
         if (!controls) return;
         const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
         const newDist = Math.min(MAX_DISTANCE, dir.length() + ZOOM_STEP);
+        flyTarget.current = null;
         zoomTarget.current = newDist;
       },
       resetView() {
+        zoomTarget.current = null;
         const saved = loadDefaultView();
         if (saved) {
           flyTarget.current = {

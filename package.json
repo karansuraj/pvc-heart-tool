@@ -14,10 +14,10 @@
     "@mediapipe/tasks-vision": "0.10.17",
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.7.0",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
